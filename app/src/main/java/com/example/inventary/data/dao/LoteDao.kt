@@ -36,4 +36,20 @@ interface LoteDao {
         ORDER BY l.fecha_adquisicion DESC
     """)
     fun getLotesConProductoPorUsuario(idUsuario: Long): Flow<List<LoteConProducto>>
+
+    // Consulta de Lotes bajo la regla FEFO (First-Expired, First-Out)
+    @Query("""
+        SELECT l.*, p.nombre as producto_nombre FROM lotes l 
+        INNER JOIN productos p ON l.id_producto = p.id_producto 
+        WHERE p.id_usuario = :idUsuario 
+        ORDER BY CASE WHEN l.fecha_vencimiento IS NULL THEN 1 ELSE 0 END, l.fecha_vencimiento ASC, l.fecha_adquisicion ASC
+    """)
+    fun getLotesConProductoFEFO(idUsuario: Long): Flow<List<LoteConProducto>>
+
+    @Query("""
+        SELECT * FROM lotes 
+        WHERE id_producto = :idProducto AND cantidad_actual > 0 
+        ORDER BY CASE WHEN fecha_vencimiento IS NULL THEN 1 ELSE 0 END, fecha_vencimiento ASC, fecha_adquisicion ASC
+    """)
+    suspend fun getLotesDisponiblesFEFO(idProducto: Long): List<Lote>
 }

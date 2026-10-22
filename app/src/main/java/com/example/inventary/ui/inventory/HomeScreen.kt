@@ -47,7 +47,12 @@ fun HomeScreen(
     val valorInventario by viewModel.valorTotalInventario.collectAsStateWithLifecycle()
     val productosAgotados by viewModel.productosAgotados.collectAsStateWithLifecycle()
     val productosBajoStock by viewModel.productosBajoStock.collectAsStateWithLifecycle()
+    val lotesPorVencer by viewModel.lotesPorVencer.collectAsStateWithLifecycle()
     val lotesRecientes by viewModel.lotesRecientes.collectAsStateWithLifecycle()
+
+    val now = System.currentTimeMillis()
+    val totalAlertas = productosAgotados.size + productosBajoStock.size + lotesPorVencer.size
+    val hasCritical = productosAgotados.isNotEmpty() || lotesPorVencer.any { it.lote.fecha_vencimiento != null && it.lote.fecha_vencimiento!! < now }
 
     val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
     val dateFormat = SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag("es-ES"))
@@ -149,11 +154,11 @@ fun HomeScreen(
                     )
                     KpiCard(
                         title = "Atención",
-                        value = "${productosAgotados.size + productosBajoStock.size} alertas",
-                        caption = "Stock mínimo/cero",
-                        icon = if (productosAgotados.isNotEmpty()) Icons.Filled.Warning else Icons.Filled.CheckCircle,
-                        iconColor = if (productosAgotados.isNotEmpty()) StockEmpty else StockGood,
-                        backgroundColor = if (productosAgotados.isNotEmpty()) StockEmptyBg else StockGoodBg,
+                        value = "$totalAlertas alertas",
+                        caption = "Stock y FEFO",
+                        icon = if (hasCritical) Icons.Filled.Warning else if (totalAlertas > 0) Icons.Filled.HourglassBottom else Icons.Filled.CheckCircle,
+                        iconColor = if (hasCritical) StockEmpty else if (totalAlertas > 0) StockLow else StockGood,
+                        backgroundColor = if (hasCritical) StockEmptyBg else if (totalAlertas > 0) StockLowBg else StockGoodBg,
                         modifier = Modifier.weight(1f),
                         onClick = onNavigateToInventory
                     )
@@ -203,8 +208,8 @@ fun HomeScreen(
                 }
             }
 
-            // 3. Alertas de Inventario Crítico
-            if (productosAgotados.isNotEmpty() || productosBajoStock.isNotEmpty()) {
+            // 3. Alertas de Inventario Crítico y Caducidad
+            if (productosAgotados.isNotEmpty() || productosBajoStock.isNotEmpty() || lotesPorVencer.isNotEmpty()) {
                 item {
                     ElevatedCard(
                         modifier = Modifier.fillMaxWidth(),
@@ -218,14 +223,14 @@ fun HomeScreen(
                                 Icon(
                                     imageVector = Icons.Filled.NotificationImportant,
                                     contentDescription = null,
-                                    tint = StockEmpty
+                                    tint = if (hasCritical) StockEmpty else StockLow
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Alertas de Reabastecimiento",
+                                    text = "Atención Requerida (Stock & Caducidad)",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = StockEmpty
+                                    color = if (hasCritical) StockEmpty else StockLow
                                 )
                             }
                             Spacer(modifier = Modifier.height(10.dp))
@@ -243,16 +248,38 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = StockLow
                                 )
+                                Spacer(modifier = Modifier.height(4.dp))
+                            }
+                            if (lotesPorVencer.isNotEmpty()) {
+                                Text(
+                                    text = "⏳ ${lotesPorVencer.size} lotes próximos a vencer o vencidos",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = AmberTertiaryLight,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
                             Spacer(modifier = Modifier.height(12.dp))
-                            FilledTonalButton(
-                                onClick = onNavigateToInventory,
-                                modifier = Modifier.align(Alignment.End),
-                                shape = RoundedCornerShape(8.dp)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End
                             ) {
-                                Text("Revisar en Inventario")
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                if (lotesPorVencer.isNotEmpty()) {
+                                    OutlinedButton(
+                                        onClick = onNavigateToLotes,
+                                        shape = RoundedCornerShape(8.dp)
+                                    ) {
+                                        Text("Ver Lotes")
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                }
+                                FilledTonalButton(
+                                    onClick = onNavigateToInventory,
+                                    shape = RoundedCornerShape(8.dp)
+                                ) {
+                                    Text("Revisar Catálogo")
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
                             }
                         }
                     }

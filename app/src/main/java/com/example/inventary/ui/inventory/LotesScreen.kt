@@ -2,9 +2,11 @@ package com.example.inventary.ui.inventory
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -19,14 +21,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.inventary.ui.theme.StockEmpty
-import com.example.inventary.ui.theme.StockEmptyBg
-import com.example.inventary.ui.theme.StockGood
-import com.example.inventary.ui.theme.StockGoodBg
+import com.example.inventary.ui.theme.*
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -38,14 +38,17 @@ fun LotesScreen(
 ) {
     val lotes by viewModel.lotesConProducto.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQueryLotes.collectAsStateWithLifecycle()
+    val activeFilter by viewModel.loteFilter.collectAsStateWithLifecycle()
+    val baseList by viewModel.baseLotesConProducto.collectAsStateWithLifecycle()
 
     val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
-    val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+    val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+    val now = System.currentTimeMillis()
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Gestión de Lotes", fontWeight = FontWeight.Bold) },
+                title = { Text("Gestión de Lotes (FEFO)", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
                         Icon(Icons.Filled.Menu, contentDescription = "Abrir Menú")
@@ -72,12 +75,13 @@ fun LotesScreen(
                 .padding(padding)
                 .fillMaxSize()
         ) {
+            // Buscador
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { viewModel.searchQueryLotes.value = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
                 placeholder = { Text("Buscar por producto o motivo...") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Buscar") },
                 trailingIcon = {
@@ -90,6 +94,38 @@ fun LotesScreen(
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp)
             )
+
+            // Filtros rápidos por estado de lote / regla FEFO
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LoteStatusFilter.entries.forEach { filter ->
+                    val thirtyDaysMillis = 30L * 24 * 60 * 60 * 1000
+                    val count = when (filter) {
+                        LoteStatusFilter.ALL -> baseList.size
+                        LoteStatusFilter.AVAILABLE -> baseList.count { it.lote.cantidad_actual > 0 }
+                        LoteStatusFilter.EXPIRING_SOON -> baseList.count {
+                            val v = it.lote.fecha_vencimiento
+                            v != null && v > now && v <= (now + thirtyDaysMillis) && it.lote.cantidad_actual > 0
+                        }
+                        LoteStatusFilter.EXPIRED -> baseList.count {
+                            val v = it.lote.fecha_vencimiento
+                            v != null && v <= now && it.lote.cantidad_actual > 0
+                        }
+                        LoteStatusFilter.EMPTY -> baseList.count { it.lote.cantidad_actual == 0 }
+                    }
+                    FilterChip(
+                        selected = activeFilter == filter,
+                        onClick = { viewModel.loteFilter.value = filter },
+                        label = { Text("${filter.label} ($count)") },
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                }
+            }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -121,13 +157,13 @@ fun LotesScreen(
                                 }
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = if (searchQuery.isBlank()) "No hay lotes registrados" else "Sin coincidencias",
+                                    text = if (searchQuery.isBlank()) "No hay lotes con este filtro" else "Sin coincidencias",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = if (searchQuery.isBlank()) "Toca 'Nuevo Lote' para ingresar tu primer lote de mercancía." else "Prueba buscando con otro término.",
+                                    text = if (searchQuery.isBlank()) "Prueba seleccionando otro filtro o ingresa un nuevo lote." else "Intenta con otro término.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
@@ -139,6 +175,33 @@ fun LotesScreen(
                 items(lotes, key = { it.lote.id_lote }) { item ->
                     val fechaAdq = dateFormat.format(Date(item.lote.fecha_adquisicion))
                     val isAvailable = item.lote.cantidad_actual > 0
+
+                    // Lógica del Indicador FEFO (Caducidad)
+                    val venc = item.lote.fecha_vencimiento
+                    val (fefoBg, fefoColor, fefoLabel, fefoIcon) = when {
+                        venc == null -> Tuple4(
+                            MaterialTheme.colorScheme.surfaceVariant,
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            "Sin caducidad",
+                            Icons.Filled.AllInclusive
+                        )
+                        venc < now -> {
+                            val daysAgo = TimeUnit.MILLISECONDS.toDays(now - venc)
+                            Tuple4(StockEmptyBg, StockEmpty, "Vencido hace ${daysAgo}d", Icons.Filled.Warning)
+                        }
+                        venc <= (now + TimeUnit.DAYS.toMillis(15)) -> {
+                            val daysLeft = TimeUnit.MILLISECONDS.toDays(venc - now).coerceAtLeast(0)
+                            Tuple4(StockLowBg, StockLow, "Vence en ${daysLeft}d", Icons.Filled.HourglassBottom)
+                        }
+                        else -> {
+                            Tuple4(
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                MaterialTheme.colorScheme.primary,
+                                "Vence: ${dateFormat.format(Date(venc))}",
+                                Icons.Filled.Event
+                            )
+                        }
+                    }
 
                     ElevatedCard(
                         onClick = { onNavigateToLoteDetail(item.lote.id_lote) },
@@ -195,6 +258,32 @@ fun LotesScreen(
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
+
+                            // Badge de Estado FEFO (Caducidad)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(fefoBg)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    imageVector = fefoIcon,
+                                    contentDescription = null,
+                                    tint = fefoColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = fefoLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = fefoColor
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.height(10.dp))
                             HorizontalDivider()
                             Spacer(modifier = Modifier.height(8.dp))
 
@@ -203,12 +292,12 @@ fun LotesScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = "Ingreso: $fechaAdq",
+                                    text = "Adquisición: $fechaAdq",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "Costo: ${currencyFormat.format(item.lote.costo_unitario)}",
+                                    text = "Costo: ${currencyFormat.format(item.lote.costo_unitario)}/u",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -220,3 +309,6 @@ fun LotesScreen(
         }
     }
 }
+
+// Data holder auxiliar para los atributos visuales del indicador FEFO
+data class Tuple4<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)

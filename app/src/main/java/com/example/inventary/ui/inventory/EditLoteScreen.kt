@@ -5,10 +5,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Layers
-import androidx.compose.material.icons.filled.Paid
-import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +14,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.text.NumberFormat
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -31,12 +32,47 @@ fun EditLoteScreen(
     var cantidad by remember { mutableStateOf(loteConProducto?.lote?.cantidad_actual?.toString() ?: "") }
     var costoUnitario by remember { mutableStateOf(loteConProducto?.lote?.costo_unitario?.toString() ?: "") }
     var motivo by remember { mutableStateOf(loteConProducto?.lote?.motivo_ingreso ?: "") }
+    var selectedFechaVencimiento by remember { mutableStateOf<Long?>(loteConProducto?.lote?.fecha_vencimiento) }
+
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState(
+        initialSelectedDateMillis = loteConProducto?.lote?.fecha_vencimiento ?: System.currentTimeMillis()
+    )
+
+    val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
+    val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
 
     LaunchedEffect(loteConProducto) {
         if (loteConProducto != null && cantidad.isEmpty()) {
             cantidad = loteConProducto.lote.cantidad_actual.toString()
             costoUnitario = loteConProducto.lote.costo_unitario.toString()
             motivo = loteConProducto.lote.motivo_ingreso
+            selectedFechaVencimiento = loteConProducto.lote.fecha_vencimiento
+        }
+    }
+
+    val qty = cantidad.toIntOrNull() ?: 0
+    val cost = costoUnitario.toDoubleOrNull() ?: 0.0
+    val totalInversion = qty * cost
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    selectedFechaVencimiento = datePickerState.selectedDateMillis
+                    showDatePicker = false
+                }) {
+                    Text("Aceptar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) {
+                    Text("Cancelar")
+                }
+            }
+        ) {
+            DatePicker(state = datePickerState)
         }
     }
 
@@ -62,39 +98,90 @@ fun EditLoteScreen(
                 .fillMaxSize()
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             OutlinedTextField(
                 value = loteConProducto?.producto_nombre ?: "",
                 onValueChange = {},
-                label = { Text("Producto") },
+                label = { Text("Producto Asociado") },
                 readOnly = true,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = false,
+                shape = RoundedCornerShape(12.dp),
+                leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null) }
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedTextField(
+                    value = cantidad,
+                    onValueChange = { cantidad = it },
+                    label = { Text("Cantidad Actual (uds) *") },
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) }
+                )
+
+                OutlinedTextField(
+                    value = costoUnitario,
+                    onValueChange = { costoUnitario = it },
+                    label = { Text("Costo Unit. ($) *") },
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
+                )
+            }
+
+            // Selector interactivo de Fecha de Vencimiento
+            OutlinedCard(
+                onClick = { showDatePicker = true },
+                modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp)
-            )
-
-            OutlinedTextField(
-                value = cantidad,
-                onValueChange = { cantidad = it },
-                label = { Text("Cantidad Actual en Stock *") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) }
-            )
-
-            OutlinedTextField(
-                value = costoUnitario,
-                onValueChange = { costoUnitario = it },
-                label = { Text("Costo Unitario ($) *") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                singleLine = true,
-                shape = RoundedCornerShape(12.dp),
-                leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
-            )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.CalendarMonth,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Fecha de Vencimiento",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = selectedFechaVencimiento?.let { dateFormat.format(Date(it)) } ?: "Sin vencimiento (No perecedero)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (selectedFechaVencimiento != null) {
+                        IconButton(onClick = { selectedFechaVencimiento = null }) {
+                            Icon(Icons.Filled.Clear, contentDescription = "Quitar fecha")
+                        }
+                    } else {
+                        FilledTonalButton(
+                            onClick = { showDatePicker = true },
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("Asignar")
+                        }
+                    }
+                }
+            }
 
             OutlinedTextField(
                 value = motivo,
@@ -106,17 +193,51 @@ fun EditLoteScreen(
                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) }
             )
 
+            // Tarjeta de Valoración del Lote
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column {
+                        Text(
+                            text = "Valor Total del Lote en Stock",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Text(
+                            text = "${qty} uds disponibles",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Text(
+                        text = currencyFormat.format(totalInversion),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.weight(1f))
 
             Button(
                 onClick = {
-                    val qty = cantidad.toIntOrNull() ?: 0
-                    val cost = costoUnitario.toDoubleOrNull() ?: 0.0
                     viewModel.updateLote(
                         idLote = loteId,
                         cantidadActual = qty,
                         costoUnitario = cost,
-                        fechaVencimiento = loteConProducto?.lote?.fecha_vencimiento,
+                        fechaVencimiento = selectedFechaVencimiento,
                         motivo = motivo,
                         onSuccess = onNavigateBack
                     )

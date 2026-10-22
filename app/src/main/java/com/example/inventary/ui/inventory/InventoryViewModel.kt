@@ -24,6 +24,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+enum class ProductStockFilter(val label: String) {
+    ALL("Todos"),
+    IN_STOCK("En Stock"),
+    LOW_STOCK("Stock Bajo (≤5)"),
+    OUT_OF_STOCK("Agotados")
+}
+
+enum class LoteStatusFilter(val label: String) {
+    ALL("Todos"),
+    AVAILABLE("Disponibles"),
+    EXPIRING_SOON("Por Vencer (≤30d)"),
+    EXPIRED("Vencidos"),
+    EMPTY("Agotados")
+}
+
 class InventoryViewModel(
     private val productoDao: ProductoDao,
     private val loteDao: LoteDao,
@@ -40,6 +55,9 @@ class InventoryViewModel(
     val searchQueryProductos = MutableStateFlow("")
     val searchQueryLotes = MutableStateFlow("")
 
+    val productFilter = MutableStateFlow(ProductStockFilter.ALL)
+    val loteFilter = MutableStateFlow(LoteStatusFilter.ALL)
+
     // Flujo base sin filtrar para métricas y KPIs
     @OptIn(ExperimentalCoroutinesApi::class)
     val baseProductosConStock: StateFlow<List<ProductoConStock>> = sessionManager.loggedInUserId
@@ -50,28 +68,61 @@ class InventoryViewModel(
     @OptIn(ExperimentalCoroutinesApi::class)
     val baseLotesConProducto: StateFlow<List<LoteConProducto>> = sessionManager.loggedInUserId
         .filterNotNull()
-        .flatMapLatest { userId -> loteDao.getLotesConProductoPorUsuario(userId) }
+        .flatMapLatest { userId -> loteDao.getLotesConProductoFEFO(userId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    // Flujos filtrados por término de búsqueda para las listas
+    // Flujo reactivo filtrado de Productos (Búsqueda + Chip Filter)
     val productosConStock: StateFlow<List<ProductoConStock>> = combine(
         baseProductosConStock,
-        searchQueryProductos
-    ) { list, query ->
-        if (query.isBlank()) list else list.filter {
-            it.producto.nombre.contains(query, ignoreCase = true) ||
-            it.producto.categoria.contains(query, ignoreCase = true) ||
-            it.producto.codigo_barras.contains(query, ignoreCase = true)
+        searchQueryProductos,
+        productFilter
+    ) { list, query, filter ->
+        list.filter { item ->
+            val matchesQuery = query.isBlank() ||
+                item.producto.nombre.contains(query, ignoreCase = true) ||
+                item.producto.categoria.contains(query, ignoreCase = true) ||
+                item.producto.codigo_barras.contains(query, ignoreCase = true)
+
+            val matchesFilter = when (filter) {
+                ProductStockFilter.ALL -> true
+                ProductStockFilter.IN_STOCK -> item.stockTotal > 5
+                ProductStockFilter.LOW_STOCK -> item.stockTotal in 1..5
+                ProductStockFilter.OUT_OF_STOCK -> item.stockTotal == 0
+            }
+
+            matchesQuery && matchesFilter
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    // Flujo reactivo filtrado de Lotes (Búsqueda + FEFO + Chip Filter)
     val lotesConProducto: StateFlow<List<LoteConProducto>> = combine(
         baseLotesConProducto,
-        searchQueryLotes
-    ) { list, query ->
-        if (query.isBlank()) list else list.filter {
-            it.producto_nombre.contains(query, ignoreCase = true) ||
-            it.lote.motivo_ingreso.contains(query, ignoreCase = true)
+        searchQueryLotes,
+        loteFilter
+    ) { list, query, filter ->
+        val now = System.currentTimeMillis()
+        val thirtyDaysMillis = 30L * 24 * 60 * 60 * 1000
+
+        list.filter { item ->
+            val matchesQuery = query.isBlank() ||
+                item.producto_nombre.contains(query, ignoreCase = true) ||
+                item.lote.motivo_ingreso.contains(query, ignoreCase = true)
+
+            val matchesFilter = when (filter) {
+                LoteStatusFilter.ALL -> true
+                LoteStatusFilter.AVAILABLE -> item.lote.cantidad_actual > 0
+                LoteStatusFilter.EXPIRING_SOON -> {
+                    val venc = item.lote.fecha_vencimiento
+                    venc != null && venc > now && venc <= (now + thirtyDaysMillis) && item.lote.cantidad_actual > 0
+                }
+                LoteStatusFilter.EXPIRED -> {
+                    val venc = item.lote.fecha_vencimiento
+                    venc != null && venc <= now && item.lote.cantidad_actual > 0
+                }
+                LoteStatusFilter.EMPTY -> item.lote.cantidad_actual == 0
+            }
+
+            matchesQuery && matchesFilter
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -98,6 +149,18 @@ class InventoryViewModel(
 
     val lotesRecientes: StateFlow<List<LoteConProducto>> = baseLotesConProducto
         .map { list -> list.take(5) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val lotesPorVencer: StateFlow<List<LoteConProducto>> = baseLotesConProducto
+        .map { list ->
+            val now = System.currentTimeMillis()
+            val thirtyDaysMillis = 30L * 24 * 60 * 60 * 1000
+            list.filter {
+                it.lote.cantidad_actual > 0 &&
+                it.lote.fecha_vencimiento != null &&
+                it.lote.fecha_vencimiento!! <= (now + thirtyDaysMillis)
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun addProducto(codigoBarras: String, nombre: String, categoria: String, onSuccess: () -> Unit) {
