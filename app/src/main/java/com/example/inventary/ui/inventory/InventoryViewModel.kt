@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -39,22 +40,64 @@ class InventoryViewModel(
     val searchQueryProductos = MutableStateFlow("")
     val searchQueryLotes = MutableStateFlow("")
 
+    // Flujo base sin filtrar para métricas y KPIs
     @OptIn(ExperimentalCoroutinesApi::class)
-    val productosConStock: StateFlow<List<ProductoConStock>> = sessionManager.loggedInUserId
+    val baseProductosConStock: StateFlow<List<ProductoConStock>> = sessionManager.loggedInUserId
         .filterNotNull()
         .flatMapLatest { userId -> productoDao.getProductosConStock(userId) }
-        .combine(searchQueryProductos) { list, query ->
-            if (query.isBlank()) list else list.filter { it.producto.nombre.contains(query, ignoreCase = true) }
-        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val lotesConProducto: StateFlow<List<LoteConProducto>> = sessionManager.loggedInUserId
+    val baseLotesConProducto: StateFlow<List<LoteConProducto>> = sessionManager.loggedInUserId
         .filterNotNull()
         .flatMapLatest { userId -> loteDao.getLotesConProductoPorUsuario(userId) }
-        .combine(searchQueryLotes) { list, query ->
-            if (query.isBlank()) list else list.filter { it.producto_nombre.contains(query, ignoreCase = true) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Flujos filtrados por término de búsqueda para las listas
+    val productosConStock: StateFlow<List<ProductoConStock>> = combine(
+        baseProductosConStock,
+        searchQueryProductos
+    ) { list, query ->
+        if (query.isBlank()) list else list.filter {
+            it.producto.nombre.contains(query, ignoreCase = true) ||
+            it.producto.categoria.contains(query, ignoreCase = true) ||
+            it.producto.codigo_barras.contains(query, ignoreCase = true)
         }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val lotesConProducto: StateFlow<List<LoteConProducto>> = combine(
+        baseLotesConProducto,
+        searchQueryLotes
+    ) { list, query ->
+        if (query.isBlank()) list else list.filter {
+            it.producto_nombre.contains(query, ignoreCase = true) ||
+            it.lote.motivo_ingreso.contains(query, ignoreCase = true)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // Métricas del Dashboard (KPIs en tiempo real)
+    val totalProductosCount: StateFlow<Int> = baseProductosConStock
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val totalStockUnidades: StateFlow<Int> = baseProductosConStock
+        .map { list -> list.sumOf { it.stockTotal } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val productosBajoStock: StateFlow<List<ProductoConStock>> = baseProductosConStock
+        .map { list -> list.filter { it.stockTotal in 1..5 } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val productosAgotados: StateFlow<List<ProductoConStock>> = baseProductosConStock
+        .map { list -> list.filter { it.stockTotal == 0 } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val valorTotalInventario: StateFlow<Double> = baseLotesConProducto
+        .map { list -> list.sumOf { it.lote.cantidad_actual * it.lote.costo_unitario } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    val lotesRecientes: StateFlow<List<LoteConProducto>> = baseLotesConProducto
+        .map { list -> list.take(5) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun addProducto(codigoBarras: String, nombre: String, categoria: String, onSuccess: () -> Unit) {
@@ -63,9 +106,9 @@ class InventoryViewModel(
             
             val producto = Producto(
                 id_usuario = userId,
-                codigo_barras = codigoBarras,
-                nombre = nombre,
-                categoria = categoria,
+                codigo_barras = codigoBarras.trim(),
+                nombre = nombre.trim(),
+                categoria = categoria.trim(),
                 ruta_imagen = null
             )
             productoDao.insertProducto(producto)
@@ -89,7 +132,7 @@ class InventoryViewModel(
                 costo_unitario = costoUnitario,
                 fecha_adquisicion = System.currentTimeMillis(),
                 fecha_vencimiento = fechaVencimiento,
-                motivo_ingreso = motivo
+                motivo_ingreso = motivo.trim().ifEmpty { "Abastecimiento" }
             )
             loteDao.insertLote(lote)
             onSuccess()
@@ -100,11 +143,18 @@ class InventoryViewModel(
         viewModelScope.launch {
             val existing = productoDao.getProductoById(idProducto) ?: return@launch
             val updated = existing.copy(
-                codigo_barras = codigoBarras,
-                nombre = nombre,
-                categoria = categoria
+                codigo_barras = codigoBarras.trim(),
+                nombre = nombre.trim(),
+                categoria = categoria.trim()
             )
             productoDao.updateProducto(updated)
+            onSuccess()
+        }
+    }
+
+    fun deleteProducto(idProducto: Long, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            productoDao.deleteProductoById(idProducto)
             onSuccess()
         }
     }
@@ -116,9 +166,16 @@ class InventoryViewModel(
                 cantidad_actual = cantidadActual,
                 costo_unitario = costoUnitario,
                 fecha_vencimiento = fechaVencimiento,
-                motivo_ingreso = motivo
+                motivo_ingreso = motivo.trim()
             )
             loteDao.updateLote(updated)
+            onSuccess()
+        }
+    }
+
+    fun deleteLote(idLote: Long, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            loteDao.deleteLoteById(idLote)
             onSuccess()
         }
     }

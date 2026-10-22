@@ -1,28 +1,33 @@
 package com.example.inventary.ui.inventory
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Inventory
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.QrCode
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.inventary.data.entity.Producto
+import com.example.inventary.ui.theme.StockEmpty
+import com.example.inventary.ui.theme.StockEmptyBg
+import com.example.inventary.ui.theme.StockGood
+import com.example.inventary.ui.theme.StockGoodBg
+import com.example.inventary.ui.theme.StockLow
+import com.example.inventary.ui.theme.StockLowBg
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -36,82 +41,167 @@ fun InventoryScreen(
     val searchQuery by viewModel.searchQueryProductos.collectAsStateWithLifecycle()
 
     Scaffold(
-        topBar = { 
+        topBar = {
             TopAppBar(
-                title = { Text("Productos", fontWeight = FontWeight.SemiBold) },
+                title = { Text("Catálogo de Productos", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
                         Icon(Icons.Filled.Menu, contentDescription = "Abrir Menú")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
-            ) 
+            )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            ExtendedFloatingActionButton(
                 onClick = onNavigateToAddProduct,
-                containerColor = MaterialTheme.colorScheme.primary
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Añadir")
-            }
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("Nuevo Producto") },
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary
+            )
         }
     ) { padding ->
-        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+        ) {
+            // Buscador con botón para limpiar
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { viewModel.searchQueryProductos.value = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
-                placeholder = { Text("Buscar por nombre o categoría...") },
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                placeholder = { Text("Buscar por nombre, categoría o código...") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Buscar") },
-                singleLine = true
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { viewModel.searchQueryProductos.value = "" }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Limpiar")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(14.dp)
             )
-            
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (productos.isEmpty()) {
                     item {
-                        Box(modifier = Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
-                            Text("No hay productos.\nUsa el botón flotante para añadir uno.", 
-                                 style = MaterialTheme.typography.bodyLarge,
-                                 color = Color.Gray,
-                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Inventory2,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(36.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    text = if (searchQuery.isBlank()) "No hay productos registrados" else "No se encontraron coincidencias",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = if (searchQuery.isBlank()) "Toca el botón 'Nuevo Producto' para comenzar tu catálogo." else "Intenta con otro término de búsqueda.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
                         }
                     }
                 }
-                items(productos) { item ->
+                items(productos, key = { it.producto.id_producto }) { item ->
+                    val stock = item.stockTotal
+                    val (badgeBg, badgeColor, badgeLabel) = when {
+                        stock > 5 -> Triple(StockGoodBg, StockGood, "$stock uds")
+                        stock in 1..5 -> Triple(StockLowBg, StockLow, "$stock uds")
+                        else -> Triple(StockEmptyBg, StockEmpty, "Agotado")
+                    }
+
                     ElevatedCard(
                         onClick = { onNavigateToProductDetail(item.producto.id_producto) },
                         modifier = Modifier.fillMaxWidth(),
-                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp)
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(16.dp),
+                            modifier = Modifier.padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Inventory, 
-                                contentDescription = null,
-                                modifier = Modifier.size(48.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Inventory2,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(14.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(text = item.producto.nombre, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(text = "Categoría: ${item.producto.categoria}", style = MaterialTheme.typography.bodyMedium)
-                                Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Stock Total: ${item.stockTotal} unds.", 
+                                    text = item.producto.nombre,
                                     style = MaterialTheme.typography.titleMedium,
-                                    color = if(item.stockTotal > 0) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(modifier = Modifier.height(3.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = item.producto.categoria,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    if (item.producto.codigo_barras.isNotBlank()) {
+                                        Text(
+                                            text = " • #${item.producto.codigo_barras}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(badgeBg)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = badgeLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = badgeColor
                                 )
                             }
                         }
@@ -133,57 +223,87 @@ fun AddProductScreen(
     var codigoBarras by remember { mutableStateOf("") }
 
     Scaffold(
-        topBar = { 
+        topBar = {
             TopAppBar(
-                title = { Text("Nuevo Producto") },
+                title = { Text("Nuevo Producto", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
-            ) 
+            )
         }
     ) { padding ->
         Column(
-            modifier = Modifier.padding(padding).fillMaxSize().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text("Registra la información base", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 16.dp))
-            
-            OutlinedTextField(
-                value = nombre, 
-                onValueChange = { nombre = it }, 
-                label = { Text("Nombre del Producto") }, 
-                modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Filled.Inventory, contentDescription = null) }
+            Text(
+                text = "Ingresa la información básica del producto",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Start)
             )
-            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
-                value = categoria, 
-                onValueChange = { categoria = it }, 
-                label = { Text("Categoría") }, 
+                value = nombre,
+                onValueChange = { nombre = it },
+                label = { Text("Nombre del Producto *") },
                 modifier = Modifier.fillMaxWidth(),
-                leadingIcon = { Icon(Icons.Filled.Category, contentDescription = null) }
+                leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp)
             )
-            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
-                value = codigoBarras, 
-                onValueChange = { codigoBarras = it }, 
-                label = { Text("Código de Barras") }, 
+                value = categoria,
+                onValueChange = { categoria = it },
+                label = { Text("Categoría (ej: Bebidas, Limpieza, Farmacia) *") },
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = { Icon(Icons.Filled.Category, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp)
+            )
+
+            OutlinedTextField(
+                value = codigoBarras,
+                onValueChange = { codigoBarras = it },
+                label = { Text("Código de Barras") },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number)
+                trailingIcon = {
+                    IconButton(onClick = { /* Preparado para Etapa 3 Escáner */ }) {
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = "Escanear con cámara", tint = MaterialTheme.colorScheme.primary)
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp),
+                supportingText = { Text("Opcional o auto-generado al escanear") }
             )
-            Spacer(modifier = Modifier.height(32.dp))
+
+            Spacer(modifier = Modifier.weight(1f))
+
             Button(
-                onClick = { viewModel.addProducto(codigoBarras, nombre, categoria, onSuccess = onNavigateBack) },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                onClick = {
+                    viewModel.addProducto(codigoBarras, nombre, categoria, onSuccess = onNavigateBack)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(14.dp),
                 enabled = nombre.isNotBlank() && categoria.isNotBlank()
             ) {
+                Icon(Icons.Filled.Save, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("Guardar Producto", style = MaterialTheme.typography.titleMedium)
             }
         }
@@ -196,56 +316,79 @@ fun AddLoteScreen(
     viewModel: InventoryViewModel,
     onNavigateBack: () -> Unit
 ) {
-    val productos by viewModel.productosConStock.collectAsStateWithLifecycle()
+    val productos by viewModel.baseProductosConStock.collectAsStateWithLifecycle()
     var expanded by remember { mutableStateOf(false) }
     var selectedProducto by remember { mutableStateOf<Producto?>(null) }
-    
+
     var cantidad by remember { mutableStateOf("") }
     var costoUnitario by remember { mutableStateOf("") }
-    var motivo by remember { mutableStateOf("Compra inicial") }
+    var motivo by remember { mutableStateOf("Compra inicial / Abastecimiento") }
 
     Scaffold(
-        topBar = { 
+        topBar = {
             TopAppBar(
-                title = { Text("Abastecimiento (Lote)") },
+                title = { Text("Ingreso de Lote", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
-            ) 
+            )
         }
     ) { padding ->
         Column(
-            modifier = Modifier.padding(padding).fillMaxSize().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            Text(
+                text = "Registra un nuevo lote de mercancía para abastecer stock",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.align(Alignment.Start)
+            )
+
             ExposedDropdownMenuBox(
                 expanded = expanded,
                 onExpandedChange = { expanded = it }
             ) {
                 OutlinedTextField(
-                    value = selectedProducto?.nombre ?: "Seleccionar Producto",
+                    value = selectedProducto?.nombre ?: "",
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Producto") },
+                    label = { Text("Seleccionar Producto *") },
+                    placeholder = { Text("Elige el producto a abastecer") },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                    modifier = Modifier.menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true).fillMaxWidth()
+                    modifier = Modifier
+                        .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 )
                 ExposedDropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
                     if (productos.isEmpty()) {
-                        DropdownMenuItem(text = { Text("No hay productos") }, onClick = { expanded = false })
+                        DropdownMenuItem(
+                            text = { Text("No hay productos disponibles") },
+                            onClick = { expanded = false }
+                        )
                     }
                     productos.forEach { item ->
                         DropdownMenuItem(
-                            text = { Text(item.producto.nombre) },
+                            text = {
+                                Column {
+                                    Text(item.producto.nombre, fontWeight = FontWeight.SemiBold)
+                                    Text("Stock actual: ${item.stockTotal} uds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
                             onClick = {
                                 selectedProducto = item.producto
                                 expanded = false
@@ -254,30 +397,38 @@ fun AddLoteScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
-                value = cantidad, 
-                onValueChange = { cantidad = it }, 
-                label = { Text("Cantidad a ingresar") }, 
+                value = cantidad,
+                onValueChange = { cantidad = it },
+                label = { Text("Cantidad a ingresar (uds) *") },
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                shape = RoundedCornerShape(12.dp),
+                leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) }
             )
-            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
-                value = costoUnitario, 
-                onValueChange = { costoUnitario = it }, 
-                label = { Text("Costo Unitario ($)") }, 
+                value = costoUnitario,
+                onValueChange = { costoUnitario = it },
+                label = { Text("Costo Unitario de Compra ($) *") },
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
             )
-            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
-                value = motivo, 
-                onValueChange = { motivo = it }, 
-                label = { Text("Motivo de Ingreso") }, 
-                modifier = Modifier.fillMaxWidth()
+                value = motivo,
+                onValueChange = { motivo = it },
+                label = { Text("Motivo / Proveedor") },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) }
             )
-            Spacer(modifier = Modifier.height(32.dp))
+
+            Spacer(modifier = Modifier.weight(1f))
+
             Button(
                 onClick = {
                     val prodId = selectedProducto?.id_producto ?: return@Button
@@ -292,9 +443,14 @@ fun AddLoteScreen(
                         onSuccess = onNavigateBack
                     )
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(14.dp),
                 enabled = selectedProducto != null && cantidad.isNotBlank() && costoUnitario.isNotBlank()
             ) {
+                Icon(Icons.Filled.Save, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
                 Text("Guardar Lote", style = MaterialTheme.typography.titleMedium)
             }
         }

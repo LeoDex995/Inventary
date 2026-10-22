@@ -1,13 +1,19 @@
 package com.example.inventary.ui.inventory
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.Paid
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -19,7 +25,7 @@ fun EditLoteScreen(
     loteId: Long,
     onNavigateBack: () -> Unit
 ) {
-    val lotes by viewModel.lotesConProducto.collectAsStateWithLifecycle()
+    val lotes by viewModel.baseLotesConProducto.collectAsStateWithLifecycle()
     val loteConProducto = lotes.find { it.lote.id_lote == loteId }
 
     var cantidad by remember { mutableStateOf(loteConProducto?.lote?.cantidad_actual?.toString() ?: "") }
@@ -37,22 +43,26 @@ fun EditLoteScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Editar Lote") },
+                title = { Text("Editar Lote", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         }
     ) { padding ->
         Column(
-            modifier = Modifier.padding(padding).fillMaxSize().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .padding(padding)
+                .fillMaxSize()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             OutlinedTextField(
                 value = loteConProducto?.producto_nombre ?: "",
@@ -60,32 +70,44 @@ fun EditLoteScreen(
                 label = { Text("Producto") },
                 readOnly = true,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = false
+                enabled = false,
+                shape = RoundedCornerShape(12.dp)
             )
-            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
                 value = cantidad,
                 onValueChange = { cantidad = it },
-                label = { Text("Cantidad Actual") },
+                label = { Text("Cantidad Actual en Stock *") },
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) }
             )
-            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
                 value = costoUnitario,
                 onValueChange = { costoUnitario = it },
-                label = { Text("Costo Unitario ($)") },
+                label = { Text("Costo Unitario ($) *") },
                 modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
             )
-            Spacer(modifier = Modifier.height(12.dp))
+
             OutlinedTextField(
                 value = motivo,
                 onValueChange = { motivo = it },
-                label = { Text("Motivo") },
-                modifier = Modifier.fillMaxWidth()
+                label = { Text("Motivo de Ingreso") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) }
             )
-            Spacer(modifier = Modifier.height(32.dp))
+
+            Spacer(modifier = Modifier.weight(1f))
+
             Button(
                 onClick = {
                     val qty = cantidad.toIntOrNull() ?: 0
@@ -99,10 +121,15 @@ fun EditLoteScreen(
                         onSuccess = onNavigateBack
                     )
                 },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+                shape = RoundedCornerShape(14.dp),
                 enabled = cantidad.isNotBlank() && costoUnitario.isNotBlank()
             ) {
-                Text("Actualizar Lote", style = MaterialTheme.typography.titleMedium)
+                Icon(Icons.Filled.Save, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Guardar Cambios", style = MaterialTheme.typography.titleMedium)
             }
         }
     }

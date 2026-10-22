@@ -1,8 +1,10 @@
 package com.example.inventary.data.dao
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
 import com.example.inventary.data.entity.Producto
 import com.example.inventary.data.entity.ProductoConStock
 import kotlinx.coroutines.flow.Flow
@@ -12,8 +14,14 @@ interface ProductoDao {
     @Insert
     suspend fun insertProducto(producto: Producto): Long
 
-    @androidx.room.Update
+    @Update
     suspend fun updateProducto(producto: Producto): Int
+
+    @Delete
+    suspend fun deleteProducto(producto: Producto): Int
+
+    @Query("DELETE FROM productos WHERE id_producto = :id")
+    suspend fun deleteProductoById(id: Long): Int
 
     @Query("SELECT * FROM productos WHERE id_producto = :id LIMIT 1")
     suspend fun getProductoById(id: Long): Producto?
