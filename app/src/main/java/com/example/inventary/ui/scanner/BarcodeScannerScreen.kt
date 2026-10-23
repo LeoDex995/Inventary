@@ -3,6 +3,7 @@ package com.example.inventary.ui.scanner
 import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -14,6 +15,7 @@ import androidx.annotation.OptIn
 import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,9 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.FlashOff
-import androidx.compose.material.icons.filled.FlashOn
-import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -47,10 +48,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
 
 @Composable
@@ -68,6 +71,57 @@ fun BarcodeScannerScreen(
         )
     }
 
+    var isProcessingGallery by remember { mutableStateOf(false) }
+    var galleryFeedbackMessage by remember { mutableStateOf<String?>(null) }
+
+    val barcodeScanner = remember {
+        val options = BarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+            .build()
+        BarcodeScanning.getClient(options)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            barcodeScanner.close()
+        }
+    }
+
+    fun processImageUri(uri: Uri) {
+        isProcessingGallery = true
+        try {
+            val inputImage = InputImage.fromFilePath(context, uri)
+            barcodeScanner.process(inputImage)
+                .addOnSuccessListener { barcodes ->
+                    isProcessingGallery = false
+                    val validBarcode = barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }
+                    if (validBarcode != null) {
+                        val code = validBarcode.rawValue ?: ""
+                        vibratePhone(context)
+                        onBarcodeScanned(code)
+                    } else {
+                        galleryFeedbackMessage = "No se detectó ningún código de barras o QR en la imagen seleccionada."
+                    }
+                }
+                .addOnFailureListener { e ->
+                    isProcessingGallery = false
+                    galleryFeedbackMessage = "Error al procesar la imagen: ${e.localizedMessage ?: "Formato no válido"}"
+                }
+        } catch (e: Exception) {
+            isProcessingGallery = false
+            galleryFeedbackMessage = "No se pudo cargar la imagen seleccionada."
+        }
+    }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+        onResult = { uri: Uri? ->
+            if (uri != null) {
+                processImageUri(uri)
+            }
+        }
+    )
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
         onResult = { granted ->
@@ -78,6 +132,13 @@ fun BarcodeScannerScreen(
     LaunchedEffect(Unit) {
         if (!hasCameraPermission) {
             permissionLauncher.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    LaunchedEffect(galleryFeedbackMessage) {
+        if (galleryFeedbackMessage != null) {
+            delay(4000)
+            galleryFeedbackMessage = null
         }
     }
 
@@ -92,10 +153,12 @@ fun BarcodeScannerScreen(
         ) {
             if (hasCameraPermission) {
                 CameraPreviewWithOverlay(
+                    barcodeScanner = barcodeScanner,
                     onBarcodeDetected = { barcode ->
                         vibratePhone(context)
                         onBarcodeScanned(barcode)
                     },
+                    onOpenGallery = { galleryLauncher.launch("image/*") },
                     onClose = onNavigateBack
                 )
             } else {
@@ -103,8 +166,83 @@ fun BarcodeScannerScreen(
                     onRequestPermission = {
                         permissionLauncher.launch(Manifest.permission.CAMERA)
                     },
+                    onOpenGallery = { galleryLauncher.launch("image/*") },
                     onClose = onNavigateBack
                 )
+            }
+
+            // Notificación flotante si no se detectó código en la imagen importada
+            AnimatedVisibility(
+                visible = galleryFeedbackMessage != null,
+                enter = fadeIn() + slideInVertically(initialOffsetY = { -it }),
+                exit = fadeOut() + slideOutVertically(targetOffsetY = { -it }),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 70.dp, start = 20.dp, end = 20.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shadowElevation = 8.dp
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Text(
+                            text = galleryFeedbackMessage ?: "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { galleryFeedbackMessage = null },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Cerrar",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Overlay de carga al procesar la imagen de la galería
+            if (isProcessingGallery) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.65f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                            Text(
+                                text = "Buscando código en la imagen...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                }
             }
         }
     }
@@ -113,7 +251,9 @@ fun BarcodeScannerScreen(
 @OptIn(ExperimentalGetImage::class)
 @Composable
 private fun CameraPreviewWithOverlay(
+    barcodeScanner: BarcodeScanner,
     onBarcodeDetected: (String) -> Unit,
+    onOpenGallery: () -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -124,19 +264,10 @@ private fun CameraPreviewWithOverlay(
     var isScanned by remember { mutableStateOf(false) }
 
     val cameraExecutor = remember { Executors.newSingleThreadExecutor() }
-    val barcodeScanner = remember {
-        val options = BarcodeScannerOptions.Builder()
-            .setBarcodeFormats(
-                Barcode.FORMAT_ALL_FORMATS
-            )
-            .build()
-        BarcodeScanning.getClient(options)
-    }
 
     DisposableEffect(Unit) {
         onDispose {
             cameraExecutor.shutdown()
-            barcodeScanner.close()
         }
     }
 
@@ -209,7 +340,7 @@ private fun CameraPreviewWithOverlay(
         // Overlay y mira láser animada
         ScannerOverlay()
 
-        // Controles Superiores: Regresar y Linterna
+        // Controles Superiores: Regresar, Galería y Linterna
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -231,40 +362,83 @@ private fun CameraPreviewWithOverlay(
                 )
             }
 
-            IconButton(
-                onClick = {
-                    val target = !isTorchEnabled
-                    cameraControl?.enableTorch(target)
-                    isTorchEnabled = target
-                },
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.5f))
-            ) {
-                Icon(
-                    imageVector = if (isTorchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
-                    contentDescription = "Alternar Linterna",
-                    tint = if (isTorchEnabled) Color.Yellow else Color.White
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                IconButton(
+                    onClick = onOpenGallery,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f))
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PhotoLibrary,
+                        contentDescription = "Importar desde Galería",
+                        tint = Color.White
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        val target = !isTorchEnabled
+                        cameraControl?.enableTorch(target)
+                        isTorchEnabled = target
+                    },
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.5f))
+                ) {
+                    Icon(
+                        imageVector = if (isTorchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
+                        contentDescription = "Alternar Linterna",
+                        tint = if (isTorchEnabled) Color.Yellow else Color.White
+                    )
+                }
             }
         }
 
-        // Indicador inferior con instrucción
-        Box(
+        // Acciones Inferiores: Botón de Galería y Texto Guía
+        Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 36.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .background(Color.Black.copy(alpha = 0.7f))
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .padding(bottom = 32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                text = "Enfoca el código de barras dentro del recuadro",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
-                fontWeight = FontWeight.Medium
-            )
+            FilledTonalButton(
+                onClick = onOpenGallery,
+                colors = ButtonDefaults.filledTonalButtonColors(
+                    containerColor = Color.White.copy(alpha = 0.92f),
+                    contentColor = Color.Black
+                ),
+                shape = RoundedCornerShape(24.dp),
+                contentPadding = PaddingValues(horizontal = 22.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.PhotoLibrary,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "Importar desde Galería",
+                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color.Black.copy(alpha = 0.65f))
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = "O enfoca el código dentro del recuadro",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 }
@@ -286,7 +460,7 @@ private fun ScannerOverlay() {
         val canvasWidth = size.width
         val canvasHeight = size.height
 
-        // Dimensiones del recuadro del escáner (260dp centrado)
+        // Dimensiones del recuadro del escáner (270dp centrado)
         val boxSize = 270.dp.toPx()
         val left = (canvasWidth - boxSize) / 2
         val top = (canvasHeight - boxSize) / 2
@@ -295,7 +469,7 @@ private fun ScannerOverlay() {
 
         // Fondo oscuro translúcido con orificio recortado
         val overlayPath = Path().apply {
-            fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+            fillType = PathFillType.EvenOdd
             addRect(Rect(0f, 0f, canvasWidth, canvasHeight))
             addRoundRect(
                 RoundRect(
@@ -363,6 +537,7 @@ private fun ScannerOverlay() {
 @Composable
 private fun CameraPermissionDeniedContent(
     onRequestPermission: () -> Unit,
+    onOpenGallery: () -> Unit,
     onClose: () -> Unit
 ) {
     Column(
@@ -400,7 +575,7 @@ private fun CameraPermissionDeniedContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Inventary necesita acceder a la cámara de tu dispositivo para leer códigos de barras y agilizar el control de inventario.",
+            text = "Inventary necesita acceder a la cámara para escanear en tiempo real, o puedes importar una foto directamente desde tu galería.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -415,7 +590,21 @@ private fun CameraPermissionDeniedContent(
                 .fillMaxWidth()
                 .height(48.dp)
         ) {
-            Text("Conceder Permiso")
+            Text("Conceder Permiso de Cámara")
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        OutlinedButton(
+            onClick = onOpenGallery,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Importar desde Galería")
         }
 
         Spacer(modifier = Modifier.height(10.dp))
