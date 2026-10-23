@@ -7,6 +7,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
@@ -23,6 +24,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun EditProductScreen(
     viewModel: InventoryViewModel,
     productoId: Long,
+    scannedBarcode: String? = null,
+    onNavigateToScanner: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
     val productos by viewModel.baseProductosConStock.collectAsStateWithLifecycle()
@@ -32,11 +35,19 @@ fun EditProductScreen(
     var categoria by remember { mutableStateOf(productoConStock?.producto?.categoria ?: "") }
     var codigoBarras by remember { mutableStateOf(productoConStock?.producto?.codigo_barras ?: "") }
 
+    LaunchedEffect(scannedBarcode) {
+        if (!scannedBarcode.isNullOrBlank()) {
+            codigoBarras = scannedBarcode
+        }
+    }
+
     LaunchedEffect(productoConStock) {
         if (productoConStock != null && nombre.isEmpty()) {
             nombre = productoConStock.producto.nombre
             categoria = productoConStock.producto.categoria
-            codigoBarras = productoConStock.producto.codigo_barras
+            if (codigoBarras.isEmpty()) {
+                codigoBarras = productoConStock.producto.codigo_barras
+            }
         }
     }
 
@@ -90,6 +101,11 @@ fun EditProductScreen(
                 label = { Text("Código de Barras") },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
+                trailingIcon = {
+                    IconButton(onClick = onNavigateToScanner) {
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = "Escanear con cámara", tint = MaterialTheme.colorScheme.primary)
+                    }
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp)

@@ -92,74 +92,58 @@ El desarrollo se organiza en **6 etapas consecutivas y verificables**, diseñada
 |                                 HOJA DE RUTA                                    |
 +---------------------------------------------------------------------------------+
 |                                                                                 |
-|  [Etapa 1] Sistema de Diseño M3, Arquitectura UI y Dashboard Home               |
+|  [Etapa 1] Sistema de Diseño M3, Arquitectura UI y Dashboard Home [COMPLETADO]  |
 |       |                                                                         |
-|  [Etapa 2] Rediseño de Productos y Lotes (DatePicker, Estados de Stock)         |
+|  [Etapa 2] Rediseño de Productos y Lotes (DatePicker, Estados)   [COMPLETADO]   |
 |       |                                                                         |
-|  [Etapa 3] Integración de Cámara y Escáner de Códigos de Barras (ML Kit)        |
+|  [Etapa 3] Integración de Cámara y Escáner Barcodes (ML Kit)     [COMPLETADO]   |
 |       |                                                                         |
-|  [Etapa 4] Módulo de Ventas / Carrito POS y Algoritmo FIFO/FEFO                 |
+|  [Etapa 4] Módulo de Ventas / Carrito POS y Algoritmo FIFO/FEFO  [PENDIENTE]    |
 |       |                                                                         |
-|  [Etapa 5] Módulo de Estadísticas y Analíticas Mensuales (KPIs y Gráficos)      |
+|  [Etapa 5] Módulo de Estadísticas y Analíticas Mensuales (KPIs)   [PENDIENTE]    |
 |       |                                                                         |
-|  [Etapa 6] Auditoría, Exportación de Datos (PDF/Excel) y Pulido Final           |
+|  [Etapa 6] Auditoría, Exportación de Datos (PDF/Excel) y Pulido  [PENDIENTE]    |
 |                                                                                 |
 +---------------------------------------------------------------------------------+
 ```
 
 ---
 
-### ETAPA 1: Sistema de Diseño Visual M3, Navegación Moderna y Dashboard Home
+### ETAPA 1: Sistema de Diseño Visual M3, Navegación Moderna y Dashboard Home (✅ COMPLETADA)
 * **Objetivo:** Transformar la apariencia visual genérica en una interfaz profesional y estructurar la navegación principal.
-* **Tareas a ejecutar:**
-  1. **Tokens de Diseño y Paleta de Colores:**
-     - Actualizar `ui/theme/Color.kt` y `Theme.kt` con una paleta corporativa moderna (Primary, Secondary, Tertiary, Surface, Error y variantes tonales).
-     - Tipografía definida con escalado Material 3 para títulos numéricos y etiquetas.
-  2. **Estructura de Navegación Principal:**
-     - Implementar `NavigationBar` (Bottom Bar) en la pantalla principal para alternar entre: *Dashboard*, *Punto de Venta (Ventas)*, *Inventario/Lotes* y *Estadísticas*.
-     - Mantener el drawer o perfil superior para opciones de cuenta y cierre de sesión.
-  3. **Dashboard Principal (`HomeScreen`):**
-     - Sustituir la pantalla vacía actual por un panel de control con:
-       * Tarjetas resumen: *Ventas de hoy*, *Total de productos*, *Lotes críticos / por caducar*, *Valor total del inventario*.
-       * Botones de acción rápida: "Nueva Venta", "Añadir Producto", "Escanear Código", "Nuevo Lote".
-       * Lista de alertas rápidas (Stock bajo menor a X unidades).
+* **Tareas ejecutadas:**
+  1. **Tokens de Diseño y Paleta de Colores:** Actualizados en `Color.kt`, `Theme.kt` y `Type.kt` con paleta Slate / Indigo Material 3.
+  2. **Estructura de Navegación Principal:** Integración de `NavigationBar` inferior y `ModalNavigationDrawer` reactivo.
+  3. **Dashboard Principal (`HomeScreen`):** Pantalla de inicio con KPIs (valor del inventario, stock, alertas críticas), accesos rápidos y estado de sesión.
 
 ---
 
-### ETAPA 2: Optimización de Productos, Lotes y Reglas de Inventario
+### ETAPA 2: Optimización de Productos, Lotes y Reglas de Inventario (✅ COMPLETADA)
 * **Objetivo:** Corregir las limitaciones del módulo de inventario actual y preparar los datos para la trazabilidad y las ventas.
-* **Tareas a ejecutar:**
-  1. **Completar Formulario de Lotes (`AddLoteScreen` y `EditLoteScreen`):**
-     - Integrar selector de fecha (`DatePickerDialog` de Material 3) para registrar obligatoriamente o de forma opcional la **fecha de vencimiento**.
-     - Añadir cálculo automático del valor de inversión del lote (`cantidad * costoUnitario`).
-  2. **Indicadores de Estado en Tarjetas:**
-     - En `InventoryScreen`: Badges de color según stock (Verde: > 10 unidades, Ámbar: 1-9 unidades, Rojo: Agotado).
-     - En `LotesScreen`: Indicador de proximidad de caducidad (Ej: "Vence en 5 días" en rojo).
-  3. **Búsqueda y Filtros Mejorados:**
-     - Filtrado por categoría, por código de barras o por estado de disponibilidad.
-  4. **Eliminación y Gestión Segura:**
-     - Agregar opción de eliminar producto o lote con diálogo de confirmación y validación de integridad referencial.
+* **Tareas ejecutadas:**
+  1. **Formularios de Lotes (`AddLoteScreen` y `EditLoteScreen`):** Integración de `DatePickerDialog` M3 y cálculo dinámico de costo/inversión.
+  2. **Badges de Estado:** Indicadores visuales de stock en productos y proximidad de caducidad FEFO en lotes.
+  3. **Filtros y Búsqueda:** Filtrado por estado de disponibilidad (Todos, Stock Bajo, Agotados) y búsqueda en tiempo real.
+  4. **Eliminación Segura:** Implementación de borrado en Room con confirmación dialogada.
 
 ---
 
-### ETAPA 3: Integración de Cámara y Escaneo de Códigos de Barras (ML Kit + CameraX)
+### ETAPA 3: Integración de Cámara y Escaneo de Códigos de Barras (ML Kit + CameraX) (✅ COMPLETADA)
 * **Objetivo:** Permitir el escaneo de códigos (EAN-13, UPC, Code 128, QR) directamente desde la cámara del smartphone sin periféricos externos.
-* **Tareas a ejecutar:**
+* **Tareas ejecutadas:**
   1. **Dependencias y Permisos:**
-     - Agregar dependencias en `libs.versions.toml` y `build.gradle.kts`:
-       * `androidx.camera:camera-camera2`
-       * `androidx.camera:camera-lifecycle`
-       * `androidx.camera:camera-view`
-       * `com.google.mlkit:barcode-scanning`
-     - Declarar `<uses-permission android:name="android.permission.CAMERA" />` en `AndroidManifest.xml`.
-  2. **Componente Reutilizable de Cámara (`BarcodeScannerView`):**
-     - Crear un composable que maneje el ciclo de vida de `CameraX`, configure el análisis de imagen continuo y use `MlKit` para procesar frames.
-     - Implementar visor de escaneo con marco guía (*overlay*) y animación de barrido láser.
-     - Incorporar feedback táctil (vibrador del sistema con `Vibrator` / `HapticFeedback`) y sonido de confirmación al detectar un código.
+     - Configuración de dependencias CameraX (`core`, `camera2`, `lifecycle`, `view`) y ML Kit `barcode-scanning` en `libs.versions.toml` y `app/build.gradle.kts`.
+     - Declaración de permisos `CAMERA` y `VIBRATE` en `AndroidManifest.xml` con hardware opcional.
+  2. **Componente de Cámara y Visor Profesional (`BarcodeScannerScreen`):**
+     - Cámara a pantalla completa con `PreviewView` y `ImageAnalysis` de baja latencia con ML Kit.
+     - Visor con retícula de esquinas azul eléctrico, orificio recortado en el overlay y animación de barrido láser continuo.
+     - Controles de linterna/flash (torch), retroceso y feedback háptico (vibración) tras detección de código válida.
+     - Manejo amigable de solicitud y denegación de permisos de cámara.
   3. **Puntos de Integración del Escáner:**
-     - **En Registro de Producto:** Botón de escáner en el campo `codigo_barras` para auto-rellenar.
-     - **En Búsqueda de Inventario:** Botón en la barra de búsqueda para ubicar el producto al instante.
-     - **En Punto de Venta / Carrito:** Modo continuo para añadir productos al carrito de forma inmediata.
+     - **En Registro de Producto (`AddProductScreen`):** Botón de escaneo con icono de cámara que auto-rellena el código de barras vía `SavedStateHandle`.
+     - **En Edición de Producto (`EditProductScreen`):** Actualización rápida del código con escáner.
+     - **En Búsqueda de Catálogo (`InventoryScreen`):** Icono de escáner en la barra de búsqueda para filtrar al instante.
+     - **En Dashboard Principal (`HomeScreen`):** Botón de acceso directo en el TopBar que escanea y busca directamente en el catálogo.
 
 ---
 

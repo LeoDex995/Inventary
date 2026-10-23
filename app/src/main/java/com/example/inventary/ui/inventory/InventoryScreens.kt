@@ -41,6 +41,7 @@ fun InventoryScreen(
     viewModel: InventoryViewModel,
     onNavigateToAddProduct: () -> Unit,
     onNavigateToProductDetail: (Long) -> Unit,
+    onNavigateToScanner: () -> Unit,
     onOpenDrawer: () -> Unit
 ) {
     val productos by viewModel.productosConStock.collectAsStateWithLifecycle()
@@ -78,7 +79,7 @@ fun InventoryScreen(
                 .padding(padding)
                 .fillMaxSize()
         ) {
-            // Buscador con botón para limpiar
+            // Buscador con botón para escanear y limpiar
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { viewModel.searchQueryProductos.value = it },
@@ -88,9 +89,14 @@ fun InventoryScreen(
                 placeholder = { Text("Buscar por nombre, categoría o código...") },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Buscar") },
                 trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.searchQueryProductos.value = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Limpiar")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { viewModel.searchQueryProductos.value = "" }) {
+                                Icon(Icons.Filled.Close, contentDescription = "Limpiar")
+                            }
+                        }
+                        IconButton(onClick = onNavigateToScanner) {
+                            Icon(Icons.Filled.PhotoCamera, contentDescription = "Escanear código", tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 },
@@ -248,11 +254,19 @@ fun InventoryScreen(
 @Composable
 fun AddProductScreen(
     viewModel: InventoryViewModel,
+    scannedBarcode: String? = null,
+    onNavigateToScanner: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
     var nombre by remember { mutableStateOf("") }
     var categoria by remember { mutableStateOf("") }
     var codigoBarras by remember { mutableStateOf("") }
+
+    LaunchedEffect(scannedBarcode) {
+        if (!scannedBarcode.isNullOrBlank()) {
+            codigoBarras = scannedBarcode
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -312,7 +326,7 @@ fun AddProductScreen(
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
                 trailingIcon = {
-                    IconButton(onClick = { /* Conectado con escáner de cámara en Etapa 3 */ }) {
+                    IconButton(onClick = onNavigateToScanner) {
                         Icon(Icons.Filled.PhotoCamera, contentDescription = "Escanear con cámara", tint = MaterialTheme.colorScheme.primary)
                     }
                 },

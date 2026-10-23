@@ -39,6 +39,7 @@ fun HomeScreen(
     onNavigateToAddLote: () -> Unit,
     onNavigateToSales: () -> Unit,
     onNavigateToStatistics: () -> Unit,
+    onNavigateToScanner: () -> Unit,
     onNavigateToProductDetail: (Long) -> Unit
 ) {
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
@@ -81,6 +82,13 @@ fun HomeScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = onNavigateToScanner) {
+                        Icon(
+                            imageVector = Icons.Filled.PhotoCamera,
+                            contentDescription = "Escanear Código",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
                     IconButton(onClick = onNavigateToStatistics) {
                         Icon(
                             imageVector = Icons.Filled.Insights,

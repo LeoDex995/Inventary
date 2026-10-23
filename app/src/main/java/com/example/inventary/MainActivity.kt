@@ -32,6 +32,7 @@ import com.example.inventary.ui.auth.LoginScreen
 import com.example.inventary.ui.auth.RegisterScreen
 import com.example.inventary.ui.inventory.*
 import com.example.inventary.ui.sales.SalesScreen
+import com.example.inventary.ui.scanner.BarcodeScannerScreen
 import com.example.inventary.ui.stats.StatisticsScreen
 import com.example.inventary.ui.theme.InventaryTheme
 import kotlinx.coroutines.launch
@@ -99,7 +100,7 @@ class MainActivity : ComponentActivity() {
 
                     ModalNavigationDrawer(
                         drawerState = drawerState,
-                        gesturesEnabled = !isAuthScreen,
+                        gesturesEnabled = !isAuthScreen && (currentRoute?.startsWith("scanner") != true),
                         drawerContent = {
                             if (!isAuthScreen) {
                                 val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
@@ -288,6 +289,7 @@ class MainActivity : ComponentActivity() {
                                         onNavigateToAddLote = { navController.navigate("add_lote") },
                                         onNavigateToSales = { navigateTab("sales") },
                                         onNavigateToStatistics = { navController.navigate("statistics") },
+                                        onNavigateToScanner = { navController.navigate("scanner/home") },
                                         onNavigateToProductDetail = { id -> navController.navigate("product_detail/$id") }
                                     )
                                 }
@@ -297,6 +299,7 @@ class MainActivity : ComponentActivity() {
                                         viewModel = inventoryViewModel,
                                         onNavigateToAddProduct = { navController.navigate("add_product") },
                                         onNavigateToProductDetail = { id -> navController.navigate("product_detail/$id") },
+                                        onNavigateToScanner = { navController.navigate("scanner/inventory") },
                                         onOpenDrawer = { scope.launch { drawerState.open() } }
                                     )
                                 }
@@ -320,10 +323,10 @@ class MainActivity : ComponentActivity() {
                                         onOpenDrawer = { scope.launch { drawerState.open() } },
                                         onNavigateBack = { navController.popBackStack() },
                                         onNavigateToHome = {
-                                            val popped = navController.popBackStack("home", inclusive = false)
-                                            if (!popped) {
-                                                navigateTab("home")
-                                            }
+                                             val popped = navController.popBackStack("home", inclusive = false)
+                                             if (!popped) {
+                                                 navigateTab("home")
+                                             }
                                         }
                                     )
                                 }
@@ -357,10 +360,13 @@ class MainActivity : ComponentActivity() {
                                         onNavigateToEdit = { editId -> navController.navigate("edit_lote/$editId") }
                                     )
                                 }
-                                composable("add_product") {
+                                composable("add_product") { backStackEntry ->
                                     val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
+                                    val scannedBarcode = backStackEntry.savedStateHandle.get<String>("scanned_barcode")
                                     AddProductScreen(
                                         viewModel = inventoryViewModel,
+                                        scannedBarcode = scannedBarcode,
+                                        onNavigateToScanner = { navController.navigate("scanner/add_product") },
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
@@ -379,9 +385,12 @@ class MainActivity : ComponentActivity() {
                                 ) { backStackEntry ->
                                     val id = backStackEntry.arguments?.getLong("id") ?: return@composable
                                     val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
+                                    val scannedBarcode = backStackEntry.savedStateHandle.get<String>("scanned_barcode")
                                     EditProductScreen(
                                         viewModel = inventoryViewModel,
                                         productoId = id,
+                                        scannedBarcode = scannedBarcode,
+                                        onNavigateToScanner = { navController.navigate("scanner/edit_product") },
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
@@ -396,6 +405,36 @@ class MainActivity : ComponentActivity() {
                                     EditLoteScreen(
                                         viewModel = inventoryViewModel,
                                         loteId = id,
+                                        onNavigateBack = { navController.popBackStack() }
+                                    )
+                                }
+                                composable(
+                                    route = "scanner/{origin}",
+                                    arguments = listOf(androidx.navigation.navArgument("origin") {
+                                        type = androidx.navigation.NavType.StringType
+                                    })
+                                ) { backStackEntry ->
+                                    val origin = backStackEntry.arguments?.getString("origin") ?: "inventory"
+                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
+                                    BarcodeScannerScreen(
+                                        onBarcodeScanned = { code ->
+                                            when (origin) {
+                                                "add_product", "edit_product" -> {
+                                                    navController.previousBackStackEntry?.savedStateHandle?.set("scanned_barcode", code)
+                                                    navController.popBackStack()
+                                                }
+                                                "inventory" -> {
+                                                    inventoryViewModel.searchQueryProductos.value = code
+                                                    navController.popBackStack()
+                                                }
+                                                "home" -> {
+                                                    inventoryViewModel.searchQueryProductos.value = code
+                                                    navController.popBackStack()
+                                                    navigateTab("inventory")
+                                                }
+                                                else -> navController.popBackStack()
+                                            }
+                                        },
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
