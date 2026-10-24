@@ -68,7 +68,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     
     // Navigation Compose
-    implementation("androidx.navigation:navigation-compose:2.7.7")
+    implementation(libs.androidx.navigation.compose)
     
     // CameraX
     implementation(libs.androidx.camera.core)

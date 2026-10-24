@@ -8,6 +8,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -18,6 +19,7 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,10 +31,10 @@ fun EditLoteScreen(
     val lotes by viewModel.baseLotesConProducto.collectAsStateWithLifecycle()
     val loteConProducto = lotes.find { it.lote.id_lote == loteId }
 
-    var cantidad by remember { mutableStateOf(loteConProducto?.lote?.cantidad_actual?.toString() ?: "") }
-    var costoUnitario by remember { mutableStateOf(loteConProducto?.lote?.costo_unitario?.toString() ?: "") }
-    var motivo by remember { mutableStateOf(loteConProducto?.lote?.motivo_ingreso ?: "") }
-    var selectedFechaVencimiento by remember { mutableStateOf<Long?>(loteConProducto?.lote?.fecha_vencimiento) }
+    var cantidad by rememberSaveable { mutableStateOf(loteConProducto?.lote?.cantidad_actual?.toString() ?: "") }
+    var costoUnitario by rememberSaveable { mutableStateOf(loteConProducto?.lote?.costo_unitario?.toString() ?: "") }
+    var motivo by rememberSaveable { mutableStateOf(loteConProducto?.lote?.motivo_ingreso ?: "") }
+    var selectedFechaVencimiento by rememberSaveable { mutableStateOf<Long?>(loteConProducto?.lote?.fecha_vencimiento) }
 
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState(
@@ -40,7 +42,11 @@ fun EditLoteScreen(
     )
 
     val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
-    val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+    val dateFormat = remember {
+        SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+    }
 
     LaunchedEffect(loteConProducto) {
         if (loteConProducto != null && cantidad.isEmpty()) {
@@ -246,7 +252,7 @@ fun EditLoteScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = cantidad.isNotBlank() && costoUnitario.isNotBlank()
+                enabled = qty > 0 && cost >= 0.0
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

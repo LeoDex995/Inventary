@@ -7,11 +7,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -31,9 +33,10 @@ fun EditProductScreen(
     val productos by viewModel.baseProductosConStock.collectAsStateWithLifecycle()
     val productoConStock = productos.find { it.producto.id_producto == productoId }
 
-    var nombre by remember { mutableStateOf(productoConStock?.producto?.nombre ?: "") }
-    var categoria by remember { mutableStateOf(productoConStock?.producto?.categoria ?: "") }
-    var codigoBarras by remember { mutableStateOf(productoConStock?.producto?.codigo_barras ?: "") }
+    var nombre by rememberSaveable { mutableStateOf(productoConStock?.producto?.nombre ?: "") }
+    var categoria by rememberSaveable { mutableStateOf(productoConStock?.producto?.categoria ?: "") }
+    var codigoBarras by rememberSaveable { mutableStateOf(productoConStock?.producto?.codigo_barras ?: "") }
+    var precioVenta by rememberSaveable { mutableStateOf(productoConStock?.producto?.precio_venta?.toString() ?: "") }
 
     LaunchedEffect(scannedBarcode) {
         if (!scannedBarcode.isNullOrBlank()) {
@@ -47,6 +50,9 @@ fun EditProductScreen(
             categoria = productoConStock.producto.categoria
             if (codigoBarras.isEmpty()) {
                 codigoBarras = productoConStock.producto.codigo_barras
+            }
+            if (precioVenta.isEmpty()) {
+                precioVenta = productoConStock.producto.precio_venta.toString()
             }
         }
     }
@@ -96,6 +102,18 @@ fun EditProductScreen(
             )
 
             OutlinedTextField(
+                value = precioVenta,
+                onValueChange = { precioVenta = it },
+                label = { Text("Precio de Venta Sugerido ($) *") },
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                supportingText = { Text("Precio unitario para venta al público (POS)") }
+            )
+
+            OutlinedTextField(
                 value = codigoBarras,
                 onValueChange = { codigoBarras = it },
                 label = { Text("Código de Barras") },
@@ -113,15 +131,16 @@ fun EditProductScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
+            val pVenta = precioVenta.toDoubleOrNull()
             Button(
                 onClick = {
-                    viewModel.updateProducto(productoId, codigoBarras, nombre, categoria, onSuccess = onNavigateBack)
+                    viewModel.updateProducto(productoId, codigoBarras, nombre, categoria, pVenta ?: 0.0, onSuccess = onNavigateBack)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = nombre.isNotBlank() && categoria.isNotBlank()
+                enabled = nombre.isNotBlank() && categoria.isNotBlank() && pVenta != null && pVenta >= 0.0
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

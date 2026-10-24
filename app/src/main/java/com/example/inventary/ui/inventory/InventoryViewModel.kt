@@ -163,7 +163,7 @@ class InventoryViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    fun addProducto(codigoBarras: String, nombre: String, categoria: String, onSuccess: () -> Unit) {
+    fun addProducto(codigoBarras: String, nombre: String, categoria: String, precioVenta: Double = 0.0, onSuccess: () -> Unit) {
         viewModelScope.launch {
             val userId = sessionManager.loggedInUserId.first() ?: return@launch
             
@@ -172,7 +172,9 @@ class InventoryViewModel(
                 codigo_barras = codigoBarras.trim(),
                 nombre = nombre.trim(),
                 categoria = categoria.trim(),
-                ruta_imagen = null
+                precio_venta = precioVenta,
+                ruta_imagen = null,
+                activo = true
             )
             productoDao.insertProducto(producto)
             onSuccess()
@@ -202,13 +204,14 @@ class InventoryViewModel(
         }
     }
 
-    fun updateProducto(idProducto: Long, codigoBarras: String, nombre: String, categoria: String, onSuccess: () -> Unit) {
+    fun updateProducto(idProducto: Long, codigoBarras: String, nombre: String, categoria: String, precioVenta: Double = 0.0, onSuccess: () -> Unit) {
         viewModelScope.launch {
             val existing = productoDao.getProductoById(idProducto) ?: return@launch
             val updated = existing.copy(
                 codigo_barras = codigoBarras.trim(),
                 nombre = nombre.trim(),
-                categoria = categoria.trim()
+                categoria = categoria.trim(),
+                precio_venta = precioVenta
             )
             productoDao.updateProducto(updated)
             onSuccess()
@@ -217,7 +220,7 @@ class InventoryViewModel(
 
     fun deleteProducto(idProducto: Long, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            productoDao.deleteProductoById(idProducto)
+            productoDao.deactivateProducto(idProducto)
             onSuccess()
         }
     }

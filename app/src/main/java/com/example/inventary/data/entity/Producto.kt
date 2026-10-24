@@ -15,7 +15,10 @@ import androidx.room.PrimaryKey
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index(value = ["id_usuario"])]
+    indices = [
+        Index(value = ["id_usuario"]),
+        Index(value = ["id_usuario", "codigo_barras"])
+    ]
 )
 data class Producto(
     @PrimaryKey(autoGenerate = true)
@@ -24,5 +27,7 @@ data class Producto(
     val codigo_barras: String,
     val nombre: String,
     val categoria: String,
-    val ruta_imagen: String?
+    val precio_venta: Double = 0.0,
+    val ruta_imagen: String? = null,
+    val activo: Boolean = true
 )

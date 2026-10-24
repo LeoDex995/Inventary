@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 class AuthViewModel(
     private val usuarioDao: UsuarioDao,
@@ -19,12 +23,38 @@ class AuthViewModel(
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
     val authState: StateFlow<AuthState> = _authState
 
-    // Hash algorithm (basic SHA-256 implementation)
-    private fun hashPassword(password: String): String {
-        val bytes = password.toByteArray()
-        val md = MessageDigest.getInstance("SHA-256")
-        val digest = md.digest(bytes)
-        return digest.fold("") { str, it -> str + "%02x".format(it) }
+    // Criptografía moderna: PBKDF2 con Salt aleatorio y 12,000 iteraciones
+    private fun hashPasswordPBKDF2(
+        password: String,
+        salt: ByteArray = ByteArray(16).also { SecureRandom().nextBytes(it) }
+    ): String {
+        val spec = PBEKeySpec(password.toCharArray(), salt, 12000, 256)
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val hash = factory.generateSecret(spec).encoded
+        val saltBase64 = Base64.getEncoder().encodeToString(salt)
+        val hashBase64 = Base64.getEncoder().encodeToString(hash)
+        return "$saltBase64:$hashBase64"
+    }
+
+    private fun verifyPassword(inputPassword: String, storedHash: String): Boolean {
+        return if (storedHash.contains(":")) {
+            val parts = storedHash.split(":")
+            if (parts.size != 2) return false
+            val salt = Base64.getDecoder().decode(parts[0])
+            val expectedHash = parts[1]
+            val spec = PBEKeySpec(inputPassword.toCharArray(), salt, 12000, 256)
+            val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+            val hash = factory.generateSecret(spec).encoded
+            val hashBase64 = Base64.getEncoder().encodeToString(hash)
+            hashBase64 == expectedHash
+        } else {
+            // Retrocompatibilidad con usuarios creados previamente con SHA-256 plano
+            val bytes = inputPassword.toByteArray()
+            val md = MessageDigest.getInstance("SHA-256")
+            val digest = md.digest(bytes)
+            val legacyHash = digest.fold("") { str, it -> str + "%02x".format(it) }
+            legacyHash == storedHash
+        }
     }
 
     fun registerUser(nombreUsuario: String, correo: String, contrasena: String) {
@@ -38,19 +68,17 @@ class AuthViewModel(
                     return@launch
                 }
                 
-                val hashedPassword = hashPassword(contrasena)
+                val hashedPassword = hashPasswordPBKDF2(contrasena)
                 val newUser = Usuario(
-                    nombre_usuario = nombreUsuario,
-                    correo = correo,
+                    nombre_usuario = nombreUsuario.trim(),
+                    correo = correo.trim().lowercase(),
                     password_hash = hashedPassword
                 )
-                // Dao insertUsuario maneja la insersión (podría lanzar excepción SQLiteConstraintException)
                 usuarioDao.insertUsuario(newUser)
                 
                 // Emite éxito pero SIN auto-loguear al usuario
                 _authState.value = AuthState.Success
             } catch (e: Exception) {
-                // Capturamos cualquier error desde la DB y se lo enviamos a la UI
                 _authState.value = AuthState.Error(e.message ?: "Error al registrar en base de datos")
             }
         }
@@ -60,10 +88,9 @@ class AuthViewModel(
         viewModelScope.launch {
             _authState.value = AuthState.Loading
             try {
-                val user = usuarioDao.getUsuarioByCorreo(correo)
+                val user = usuarioDao.getUsuarioByCorreo(correo.trim().lowercase())
                 if (user != null) {
-                    val hashedPassword = hashPassword(contrasena)
-                    if (user.password_hash == hashedPassword) {
+                    if (verifyPassword(contrasena, user.password_hash)) {
                         sessionManager.saveSession(user.id_usuario)
                         _authState.value = AuthState.Success
                     } else {

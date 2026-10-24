@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +35,7 @@ import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -215,8 +217,9 @@ fun InventoryScreen(
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val currencyFmt = NumberFormat.getCurrencyInstance(Locale.getDefault())
                                     Text(
-                                        text = item.producto.categoria,
+                                        text = "${currencyFmt.format(item.producto.precio_venta)} • ${item.producto.categoria}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -258,9 +261,10 @@ fun AddProductScreen(
     onNavigateToScanner: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
-    var nombre by remember { mutableStateOf("") }
-    var categoria by remember { mutableStateOf("") }
-    var codigoBarras by remember { mutableStateOf("") }
+    var nombre by rememberSaveable { mutableStateOf("") }
+    var categoria by rememberSaveable { mutableStateOf("") }
+    var codigoBarras by rememberSaveable { mutableStateOf("") }
+    var precioVenta by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(scannedBarcode) {
         if (!scannedBarcode.isNullOrBlank()) {
@@ -320,6 +324,18 @@ fun AddProductScreen(
             )
 
             OutlinedTextField(
+                value = precioVenta,
+                onValueChange = { precioVenta = it },
+                label = { Text("Precio de Venta Sugerido ($) *") },
+                modifier = Modifier.fillMaxWidth(),
+                leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                shape = RoundedCornerShape(12.dp),
+                supportingText = { Text("Precio unitario para venta al público (POS)") }
+            )
+
+            OutlinedTextField(
                 value = codigoBarras,
                 onValueChange = { codigoBarras = it },
                 label = { Text("Código de Barras") },
@@ -338,15 +354,16 @@ fun AddProductScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
+            val pVenta = precioVenta.toDoubleOrNull()
             Button(
                 onClick = {
-                    viewModel.addProducto(codigoBarras, nombre, categoria, onSuccess = onNavigateBack)
+                    viewModel.addProducto(codigoBarras, nombre, categoria, pVenta ?: 0.0, onSuccess = onNavigateBack)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = nombre.isNotBlank() && categoria.isNotBlank()
+                enabled = nombre.isNotBlank() && categoria.isNotBlank() && pVenta != null && pVenta >= 0.0
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -366,17 +383,21 @@ fun AddLoteScreen(
     var expanded by remember { mutableStateOf(false) }
     var selectedProducto by remember { mutableStateOf<Producto?>(null) }
 
-    var cantidad by remember { mutableStateOf("") }
-    var costoUnitario by remember { mutableStateOf("") }
-    var motivo by remember { mutableStateOf("Compra inicial / Abastecimiento") }
+    var cantidad by rememberSaveable { mutableStateOf("") }
+    var costoUnitario by rememberSaveable { mutableStateOf("") }
+    var motivo by rememberSaveable { mutableStateOf("Compra inicial / Abastecimiento") }
 
-    // Estado del selector de fecha de vencimiento (M3 DatePicker)
-    var selectedFechaVencimiento by remember { mutableStateOf<Long?>(null) }
+    // Estado del selector de fecha de vencimiento (M3 DatePicker en UTC)
+    var selectedFechaVencimiento by rememberSaveable { mutableStateOf<Long?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState()
 
     val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
-    val dateFormat = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault())
+    val dateFormat = remember {
+        SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("UTC")
+        }
+    }
 
     val qty = cantidad.toIntOrNull() ?: 0
     val cost = costoUnitario.toDoubleOrNull() ?: 0.0
@@ -602,7 +623,7 @@ fun AddLoteScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = selectedProducto != null && qty > 0 && cost > 0.0
+                enabled = selectedProducto != null && qty > 0 && cost >= 0.0
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

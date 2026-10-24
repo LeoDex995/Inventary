@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
                     val currentRoute = currentBackStackEntry?.destination?.route
                     val isAuthScreen = currentRoute in listOf("login", "register", null)
                     val showBottomBar = currentRoute in listOf("home", "inventory", "lotes", "sales")
+                    val sharedInventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
 
                     val navigateTab: (String) -> Unit = { route ->
                         if (currentRoute != route) {
@@ -103,8 +104,7 @@ class MainActivity : ComponentActivity() {
                         gesturesEnabled = !isAuthScreen && (currentRoute?.startsWith("scanner") != true),
                         drawerContent = {
                             if (!isAuthScreen) {
-                                val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
-                                val currentUser by inventoryViewModel.currentUser.collectAsState()
+                                val currentUser by sharedInventoryViewModel.currentUser.collectAsState()
 
                                 ModalDrawerSheet {
                                     Spacer(Modifier.height(16.dp))
@@ -279,9 +279,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 composable("home") {
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     HomeScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         onOpenDrawer = { scope.launch { drawerState.open() } },
                                         onNavigateToInventory = { navigateTab("inventory") },
                                         onNavigateToLotes = { navigateTab("lotes") },
@@ -294,9 +293,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 composable("inventory") {
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     InventoryScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         onNavigateToAddProduct = { navController.navigate("add_product") },
                                         onNavigateToProductDetail = { id -> navController.navigate("product_detail/$id") },
                                         onNavigateToScanner = { navController.navigate("scanner/inventory") },
@@ -304,9 +302,8 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 composable("lotes") {
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     LotesScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         onNavigateToAddLote = { navController.navigate("add_lote") },
                                         onNavigateToLoteDetail = { id -> navController.navigate("lote_detail/$id") },
                                         onOpenDrawer = { scope.launch { drawerState.open() } }
@@ -337,9 +334,8 @@ class MainActivity : ComponentActivity() {
                                     })
                                 ) { backStackEntry ->
                                     val id = backStackEntry.arguments?.getLong("id") ?: return@composable
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     ProductDetailScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         productoId = id,
                                         onNavigateBack = { navController.popBackStack() },
                                         onNavigateToEdit = { editId -> navController.navigate("edit_product/$editId") }
@@ -352,28 +348,25 @@ class MainActivity : ComponentActivity() {
                                     })
                                 ) { backStackEntry ->
                                     val id = backStackEntry.arguments?.getLong("id") ?: return@composable
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     LoteDetailScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         loteId = id,
                                         onNavigateBack = { navController.popBackStack() },
                                         onNavigateToEdit = { editId -> navController.navigate("edit_lote/$editId") }
                                     )
                                 }
                                 composable("add_product") { backStackEntry ->
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     val scannedBarcode = backStackEntry.savedStateHandle.get<String>("scanned_barcode")
                                     AddProductScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         scannedBarcode = scannedBarcode,
                                         onNavigateToScanner = { navController.navigate("scanner/add_product") },
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
                                 composable("add_lote") {
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     AddLoteScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
@@ -384,10 +377,9 @@ class MainActivity : ComponentActivity() {
                                     })
                                 ) { backStackEntry ->
                                     val id = backStackEntry.arguments?.getLong("id") ?: return@composable
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     val scannedBarcode = backStackEntry.savedStateHandle.get<String>("scanned_barcode")
                                     EditProductScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         productoId = id,
                                         scannedBarcode = scannedBarcode,
                                         onNavigateToScanner = { navController.navigate("scanner/edit_product") },
@@ -401,9 +393,8 @@ class MainActivity : ComponentActivity() {
                                     })
                                 ) { backStackEntry ->
                                     val id = backStackEntry.arguments?.getLong("id") ?: return@composable
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     EditLoteScreen(
-                                        viewModel = inventoryViewModel,
+                                        viewModel = sharedInventoryViewModel,
                                         loteId = id,
                                         onNavigateBack = { navController.popBackStack() }
                                     )
@@ -415,7 +406,6 @@ class MainActivity : ComponentActivity() {
                                     })
                                 ) { backStackEntry ->
                                     val origin = backStackEntry.arguments?.getString("origin") ?: "inventory"
-                                    val inventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                                     BarcodeScannerScreen(
                                         onBarcodeScanned = { code ->
                                             when (origin) {
@@ -424,11 +414,11 @@ class MainActivity : ComponentActivity() {
                                                     navController.popBackStack()
                                                 }
                                                 "inventory" -> {
-                                                    inventoryViewModel.searchQueryProductos.value = code
+                                                    sharedInventoryViewModel.searchQueryProductos.value = code
                                                     navController.popBackStack()
                                                 }
                                                 "home" -> {
-                                                    inventoryViewModel.searchQueryProductos.value = code
+                                                    sharedInventoryViewModel.searchQueryProductos.value = code
                                                     navController.popBackStack()
                                                     navigateTab("inventory")
                                                 }

@@ -23,17 +23,20 @@ interface ProductoDao {
     @Query("DELETE FROM productos WHERE id_producto = :id")
     suspend fun deleteProductoById(id: Long): Int
 
-    @Query("SELECT * FROM productos WHERE id_producto = :id LIMIT 1")
+    @Query("UPDATE productos SET activo = 0 WHERE id_producto = :id")
+    suspend fun deactivateProducto(id: Long): Int
+
+    @Query("SELECT * FROM productos WHERE id_producto = :id AND activo = 1 LIMIT 1")
     suspend fun getProductoById(id: Long): Producto?
 
-    @Query("SELECT * FROM productos WHERE id_usuario = :idUsuario")
+    @Query("SELECT * FROM productos WHERE id_usuario = :idUsuario AND activo = 1")
     fun getAllProductos(idUsuario: Long): Flow<List<Producto>>
 
     @Query("""
         SELECT p.*, COALESCE(SUM(l.cantidad_actual), 0) AS stockTotal 
         FROM productos p 
         LEFT JOIN lotes l ON p.id_producto = l.id_producto 
-        WHERE p.id_usuario = :idUsuario 
+        WHERE p.id_usuario = :idUsuario AND p.activo = 1
         GROUP BY p.id_producto
     """)
     fun getProductosConStock(idUsuario: Long): Flow<List<ProductoConStock>>

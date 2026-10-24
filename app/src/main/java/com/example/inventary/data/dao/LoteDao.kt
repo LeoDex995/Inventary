@@ -32,7 +32,7 @@ interface LoteDao {
     @Query("""
         SELECT l.*, p.nombre as producto_nombre FROM lotes l 
         INNER JOIN productos p ON l.id_producto = p.id_producto 
-        WHERE p.id_usuario = :idUsuario 
+        WHERE p.id_usuario = :idUsuario AND p.activo = 1
         ORDER BY l.fecha_adquisicion DESC
     """)
     fun getLotesConProductoPorUsuario(idUsuario: Long): Flow<List<LoteConProducto>>
@@ -41,7 +41,7 @@ interface LoteDao {
     @Query("""
         SELECT l.*, p.nombre as producto_nombre FROM lotes l 
         INNER JOIN productos p ON l.id_producto = p.id_producto 
-        WHERE p.id_usuario = :idUsuario 
+        WHERE p.id_usuario = :idUsuario AND p.activo = 1
         ORDER BY CASE WHEN l.fecha_vencimiento IS NULL THEN 1 ELSE 0 END, l.fecha_vencimiento ASC, l.fecha_adquisicion ASC
     """)
     fun getLotesConProductoFEFO(idUsuario: Long): Flow<List<LoteConProducto>>
