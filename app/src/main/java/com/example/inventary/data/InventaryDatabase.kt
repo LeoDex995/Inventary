@@ -10,10 +10,13 @@ import com.example.inventary.data.dao.LoteDao
 import com.example.inventary.data.dao.MovimientoDao
 import com.example.inventary.data.dao.ProductoDao
 import com.example.inventary.data.dao.UsuarioDao
+import com.example.inventary.data.dao.VentaDao
+import com.example.inventary.data.entity.DetalleVenta
 import com.example.inventary.data.entity.Lote
 import com.example.inventary.data.entity.Movimiento
 import com.example.inventary.data.entity.Producto
 import com.example.inventary.data.entity.Usuario
+import com.example.inventary.data.entity.Venta
 
 val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -24,9 +27,49 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     }
 }
 
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS ventas (
+                id_venta INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                id_usuario INTEGER NOT NULL,
+                fecha_venta INTEGER NOT NULL,
+                total_venta REAL NOT NULL,
+                costo_total REAL NOT NULL,
+                metodo_pago TEXT NOT NULL,
+                monto_recibido REAL,
+                cambio REAL,
+                notas TEXT,
+                FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario) ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ventas_id_usuario ON ventas(id_usuario)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ventas_fecha_venta ON ventas(fecha_venta)")
+
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS detalles_venta (
+                id_detalle INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                id_venta INTEGER NOT NULL,
+                id_producto INTEGER NOT NULL,
+                id_lote INTEGER,
+                cantidad INTEGER NOT NULL,
+                precio_unitario REAL NOT NULL,
+                costo_unitario REAL NOT NULL,
+                subtotal REAL NOT NULL,
+                FOREIGN KEY (id_venta) REFERENCES ventas(id_venta) ON DELETE CASCADE,
+                FOREIGN KEY (id_producto) REFERENCES productos(id_producto) ON DELETE CASCADE,
+                FOREIGN KEY (id_lote) REFERENCES lotes(id_lote) ON DELETE SET_NULL
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_detalles_venta_id_venta ON detalles_venta(id_venta)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_detalles_venta_id_producto ON detalles_venta(id_producto)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_detalles_venta_id_lote ON detalles_venta(id_lote)")
+    }
+}
+
 @Database(
-    entities = [Usuario::class, Producto::class, Lote::class, Movimiento::class],
-    version = 3,
+    entities = [Usuario::class, Producto::class, Lote::class, Movimiento::class, Venta::class, DetalleVenta::class],
+    version = 4,
     exportSchema = false
 )
 abstract class InventaryDatabase : RoomDatabase() {
@@ -34,6 +77,7 @@ abstract class InventaryDatabase : RoomDatabase() {
     abstract fun productoDao(): ProductoDao
     abstract fun loteDao(): LoteDao
     abstract fun movimientoDao(): MovimientoDao
+    abstract fun ventaDao(): VentaDao
 
     companion object {
         @Volatile
@@ -46,7 +90,7 @@ abstract class InventaryDatabase : RoomDatabase() {
                     InventaryDatabase::class.java,
                     "inventary_database"
                 )
-                .addMigrations(MIGRATION_2_3)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
                 .fallbackToDestructiveMigration()
                 .build()
                 INSTANCE = instance
@@ -55,3 +99,4 @@ abstract class InventaryDatabase : RoomDatabase() {
         }
     }
 }
+

@@ -32,6 +32,8 @@ import com.example.inventary.ui.auth.LoginScreen
 import com.example.inventary.ui.auth.RegisterScreen
 import com.example.inventary.ui.inventory.*
 import com.example.inventary.ui.sales.SalesScreen
+import com.example.inventary.ui.sales.SalesViewModel
+import com.example.inventary.ui.sales.SalesViewModelFactory
 import com.example.inventary.ui.scanner.BarcodeScannerScreen
 import com.example.inventary.ui.stats.StatisticsScreen
 import com.example.inventary.ui.theme.InventaryTheme
@@ -49,6 +51,14 @@ class MainActivity : ComponentActivity() {
             database.productoDao(),
             database.loteDao(),
             database.usuarioDao(),
+            sessionManager
+        )
+        val salesFactory = SalesViewModelFactory(
+            database,
+            database.productoDao(),
+            database.loteDao(),
+            database.ventaDao(),
+            database.movimientoDao(),
             sessionManager
         )
 
@@ -77,6 +87,7 @@ class MainActivity : ComponentActivity() {
                     val isAuthScreen = currentRoute in listOf("login", "register", null)
                     val showBottomBar = currentRoute in listOf("home", "inventory", "lotes", "sales")
                     val sharedInventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
+                    val sharedSalesViewModel: SalesViewModel = viewModel(factory = salesFactory)
 
                     val navigateTab: (String) -> Unit = { route ->
                         if (currentRoute != route) {
@@ -309,10 +320,17 @@ class MainActivity : ComponentActivity() {
                                         onOpenDrawer = { scope.launch { drawerState.open() } }
                                     )
                                 }
-                                composable("sales") {
+                                composable("sales") { backStackEntry ->
+                                    val scannedBarcode = backStackEntry.savedStateHandle.get<String>("scanned_barcode")
                                     SalesScreen(
+                                        salesViewModel = sharedSalesViewModel,
                                         onOpenDrawer = { scope.launch { drawerState.open() } },
-                                        onNavigateToInventory = { navigateTab("inventory") }
+                                        onNavigateToScanner = { navController.navigate("scanner/sales") },
+                                        onNavigateToInventory = { navigateTab("inventory") },
+                                        scannedBarcode = scannedBarcode,
+                                        onClearScannedBarcode = {
+                                            backStackEntry.savedStateHandle.remove<String>("scanned_barcode")
+                                        }
                                     )
                                 }
                                 composable("statistics") {
@@ -409,7 +427,7 @@ class MainActivity : ComponentActivity() {
                                     BarcodeScannerScreen(
                                         onBarcodeScanned = { code ->
                                             when (origin) {
-                                                "add_product", "edit_product" -> {
+                                                "add_product", "edit_product", "sales" -> {
                                                     navController.previousBackStackEntry?.savedStateHandle?.set("scanned_barcode", code)
                                                     navController.popBackStack()
                                                 }
