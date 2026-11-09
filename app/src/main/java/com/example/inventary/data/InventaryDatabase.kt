@@ -67,9 +67,16 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     }
 }
 
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE usuarios ADD COLUMN supabase_uid TEXT")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_usuarios_supabase_uid ON usuarios(supabase_uid)")
+    }
+}
+
 @Database(
     entities = [Usuario::class, Producto::class, Lote::class, Movimiento::class, Venta::class, DetalleVenta::class],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class InventaryDatabase : RoomDatabase() {
@@ -85,14 +92,18 @@ abstract class InventaryDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): InventaryDatabase {
             return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
+                val builder = Room.databaseBuilder(
                     context.applicationContext,
                     InventaryDatabase::class.java,
                     "inventary_database"
                 )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4)
-                .fallbackToDestructiveMigration()
-                .build()
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+
+                if (com.example.inventary.BuildConfig.DEBUG) {
+                    builder.fallbackToDestructiveMigration()
+                }
+
+                val instance = builder.build()
                 INSTANCE = instance
                 instance
             }

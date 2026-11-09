@@ -32,12 +32,57 @@ fun LoginScreen(
     var correo by rememberSaveable { mutableStateOf("") }
     var contrasena by rememberSaveable { mutableStateOf("") }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var showResetPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var resetEmail by rememberSaveable { mutableStateOf("") }
 
     LaunchedEffect(authState) {
         if (authState is AuthState.Success) {
             onLoginSuccess()
             viewModel.resetState()
         }
+    }
+
+    if (showResetPasswordDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetPasswordDialog = false },
+            icon = { Icon(Icons.Filled.LockReset, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("Recuperar Contraseña") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Ingresa tu correo registrado para recibir un enlace oficial de restablecimiento de contraseña vía Supabase:",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedTextField(
+                        value = resetEmail,
+                        onValueChange = { resetEmail = it },
+                        label = { Text("Correo Electrónico") },
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        if (resetEmail.isNotBlank()) {
+                            viewModel.sendPasswordReset(resetEmail.trim())
+                            showResetPasswordDialog = false
+                        }
+                    },
+                    enabled = resetEmail.isNotBlank() && authState !is AuthState.Loading
+                ) {
+                    Text("Enviar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetPasswordDialog = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 
     Box(
@@ -78,7 +123,7 @@ fun LoginScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Control inteligente de existencias y ventas",
+                text = "Control inteligente de existencias y ventas con Supabase",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -97,7 +142,7 @@ fun LoginScreen(
                         .fillMaxWidth()
                         .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
                         text = "Iniciar Sesión",
@@ -133,6 +178,40 @@ fun LoginScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        TextButton(
+                            onClick = {
+                                resetEmail = correo
+                                showResetPasswordDialog = true
+                            },
+                            contentPadding = PaddingValues(0.dp)
+                        ) {
+                            Text(
+                                text = "¿Olvidaste tu contraseña?",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+
+                    if (authState is AuthState.PasswordResetSent) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Se ha enviado un enlace de recuperación a ${(authState as AuthState.PasswordResetSent).email}. Revisa tu correo.",
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
 
                     if (authState is AuthState.Error) {
                         Surface(
@@ -233,7 +312,7 @@ fun RegisterScreen(
                 color = MaterialTheme.colorScheme.onBackground
             )
             Text(
-                text = "Únete para administrar tu inventario localmente",
+                text = "Únete para administrar tu inventario en la nube con Supabase",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -276,7 +355,7 @@ fun RegisterScreen(
                     OutlinedTextField(
                         value = contrasena,
                         onValueChange = { contrasena = it; localError = null },
-                        label = { Text("Contraseña") },
+                        label = { Text("Contraseña (mínimo 6 caracteres)") },
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
                         trailingIcon = {
@@ -327,6 +406,10 @@ fun RegisterScreen(
                             }
                             if (!android.util.Patterns.EMAIL_ADDRESS.matcher(correo.trim()).matches()) {
                                 localError = "Formato de correo inválido"
+                                return@Button
+                            }
+                            if (contrasena.length < 6) {
+                                localError = "La contraseña debe tener al menos 6 caracteres"
                                 return@Button
                             }
                             if (contrasena != confirmarContrasena) {

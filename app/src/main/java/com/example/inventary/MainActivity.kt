@@ -26,6 +26,10 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.inventary.data.InventaryDatabase
 import com.example.inventary.data.SessionManager
+import com.example.inventary.data.remote.SupabaseModule
+import com.example.inventary.data.repository.AuthRepository
+import com.example.inventary.data.repository.InventoryRepository
+import com.example.inventary.data.repository.SalesRepository
 import com.example.inventary.ui.auth.AuthViewModel
 import com.example.inventary.ui.auth.AuthViewModelFactory
 import com.example.inventary.ui.auth.LoginScreen
@@ -46,21 +50,32 @@ class MainActivity : ComponentActivity() {
 
         val database = InventaryDatabase.getDatabase(this)
         val sessionManager = SessionManager(this)
-        val authFactory = AuthViewModelFactory(database.usuarioDao(), sessionManager)
-        val inventoryFactory = InventoryViewModelFactory(
-            database.productoDao(),
-            database.loteDao(),
-            database.usuarioDao(),
-            sessionManager
+        val authRepository = AuthRepository(
+            supabase = SupabaseModule.client,
+            usuarioDao = database.usuarioDao(),
+            sessionManager = sessionManager
         )
-        val salesFactory = SalesViewModelFactory(
-            database,
-            database.productoDao(),
-            database.loteDao(),
-            database.ventaDao(),
-            database.movimientoDao(),
-            sessionManager
+        val authFactory = AuthViewModelFactory(authRepository)
+
+        val inventoryRepository = InventoryRepository(
+            database = database,
+            productoDao = database.productoDao(),
+            loteDao = database.loteDao(),
+            movimientoDao = database.movimientoDao(),
+            usuarioDao = database.usuarioDao(),
+            sessionManager = sessionManager
         )
+        val salesRepository = SalesRepository(
+            database = database,
+            productoDao = database.productoDao(),
+            loteDao = database.loteDao(),
+            ventaDao = database.ventaDao(),
+            movimientoDao = database.movimientoDao(),
+            sessionManager = sessionManager
+        )
+
+        val inventoryFactory = InventoryViewModelFactory(inventoryRepository)
+        val salesFactory = SalesViewModelFactory(salesRepository)
 
         setContent {
             InventaryTheme {
@@ -218,7 +233,7 @@ class MainActivity : ComponentActivity() {
                                         onClick = {
                                             scope.launch {
                                                 drawerState.close()
-                                                sessionManager.clearSession()
+                                                authRepository.logout()
                                                 navController.navigate("login") {
                                                     popUpTo(0) { inclusive = true }
                                                 }

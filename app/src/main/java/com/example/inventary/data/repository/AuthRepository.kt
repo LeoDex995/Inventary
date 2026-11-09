@@ -1,0 +1,135 @@
+package com.example.inventary.data.repository
+
+import com.example.inventary.data.SessionManager
+import com.example.inventary.data.dao.UsuarioDao
+import com.example.inventary.data.entity.Usuario
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.builtin.Email
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+
+class AuthRepository(
+    private val supabase: SupabaseClient,
+    private val usuarioDao: UsuarioDao,
+    private val sessionManager: SessionManager
+) {
+    /**
+     * Registra un nuevo usuario en Supabase Auth y crea/sincroniza el registro espejo en Room.
+     */
+    suspend fun register(nombreUsuario: String, correo: String, contrasena: String): Result<Unit> {
+        return runCatching {
+            val cleanEmail = correo.trim().lowercase()
+            val cleanName = nombreUsuario.trim()
+
+            supabase.auth.signUpWith(Email) {
+                email = cleanEmail
+                password = contrasena
+                data = buildJsonObject {
+                    put("nombre_usuario", cleanName)
+                }
+            }
+
+            val remoteUser = supabase.auth.currentUserOrNull()
+            if (remoteUser != null) {
+                syncLocalUser(
+                    supabaseUid = remoteUser.id,
+                    email = cleanEmail,
+                    nombreUsuario = cleanName
+                )
+            }
+        }
+    }
+
+    /**
+     * Inicia sesión contra Supabase Auth, sincroniza el usuario en Room
+     * y persiste la sesión en DataStore (SessionManager).
+     */
+    suspend fun login(correo: String, contrasena: String): Result<Long> {
+        return runCatching {
+            val cleanEmail = correo.trim().lowercase()
+
+            supabase.auth.signInWith(Email) {
+                email = cleanEmail
+                password = contrasena
+            }
+
+            val remoteUser = supabase.auth.currentUserOrNull()
+                ?: throw IllegalStateException("No se pudo obtener la sesión desde Supabase.")
+
+            val nombreMeta = remoteUser.userMetadata?.get("nombre_usuario")
+                ?.jsonPrimitive?.contentOrNull
+                ?: cleanEmail.substringBefore("@")
+
+            val localUserId = syncLocalUser(
+                supabaseUid = remoteUser.id,
+                email = cleanEmail,
+                nombreUsuario = nombreMeta
+            )
+
+            sessionManager.saveSession(
+                userId = localUserId,
+                supabaseUid = remoteUser.id
+            )
+
+            localUserId
+        }
+    }
+
+    /**
+     * Cierra la sesión en Supabase invalidando el JWT y limpia DataStore.
+     */
+    suspend fun logout() {
+        runCatching { supabase.auth.signOut() }
+        sessionManager.clearSession()
+    }
+
+    /**
+     * Envía correo de restablecimiento de contraseña mediante Supabase Auth.
+     */
+    suspend fun sendPasswordReset(correo: String): Result<Unit> {
+        return runCatching {
+            val cleanEmail = correo.trim().lowercase()
+            supabase.auth.resetPasswordForEmail(cleanEmail)
+        }
+    }
+
+    /**
+     * Sincroniza el usuario remoto en la tabla local de Room para mantener relaciones existentes.
+     */
+    suspend fun syncLocalUser(
+        supabaseUid: String,
+        email: String,
+        nombreUsuario: String
+    ): Long {
+        val byUid = usuarioDao.getUsuarioBySupabaseUid(supabaseUid)
+        if (byUid != null) {
+            return byUid.id_usuario
+        }
+
+        // Si ya existía por correo localmente antes de migrar a Supabase, lo vinculamos con supabase_uid
+        val byEmail = usuarioDao.getUsuarioByCorreo(email)
+        if (byEmail != null) {
+            val updated = byEmail.copy(
+                supabase_uid = supabaseUid,
+                nombre_usuario = if (nombreUsuario.isNotBlank()) nombreUsuario else byEmail.nombre_usuario,
+                password_hash = "" // Se limpia el hash antiguo por seguridad
+            )
+            usuarioDao.updateUsuario(updated)
+            return byEmail.id_usuario
+        }
+
+        // Si es un usuario nuevo en este dispositivo, lo insertamos en Room
+        return usuarioDao.insertUsuario(
+            Usuario(
+                supabase_uid = supabaseUid,
+                nombre_usuario = nombreUsuario,
+                correo = email,
+                password_hash = ""
+            )
+        )
+    }
+}
+

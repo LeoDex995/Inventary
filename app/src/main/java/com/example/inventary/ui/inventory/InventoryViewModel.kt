@@ -3,22 +3,16 @@ package com.example.inventary.ui.inventory
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.inventary.data.SessionManager
-import com.example.inventary.data.dao.LoteDao
-import com.example.inventary.data.dao.ProductoDao
-import com.example.inventary.data.dao.UsuarioDao
-import com.example.inventary.data.entity.Lote
 import com.example.inventary.data.entity.LoteConProducto
-import com.example.inventary.data.entity.Producto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.Usuario
+import com.example.inventary.data.repository.InventoryRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -40,16 +34,13 @@ enum class LoteStatusFilter(val label: String) {
 }
 
 class InventoryViewModel(
-    private val productoDao: ProductoDao,
-    private val loteDao: LoteDao,
-    private val usuarioDao: UsuarioDao,
-    private val sessionManager: SessionManager
+    private val repository: InventoryRepository
 ) : ViewModel() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val currentUser: StateFlow<Usuario?> = sessionManager.loggedInUserId
+    val currentUser: StateFlow<Usuario?> = repository.loggedInUserId
         .filterNotNull()
-        .flatMapLatest { userId -> usuarioDao.getUsuarioByIdFlow(userId) }
+        .flatMapLatest { userId -> repository.getUsuarioByIdFlow(userId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val searchQueryProductos = MutableStateFlow("")
@@ -60,15 +51,15 @@ class InventoryViewModel(
 
     // Flujo base sin filtrar para métricas y KPIs
     @OptIn(ExperimentalCoroutinesApi::class)
-    val baseProductosConStock: StateFlow<List<ProductoConStock>> = sessionManager.loggedInUserId
+    val baseProductosConStock: StateFlow<List<ProductoConStock>> = repository.loggedInUserId
         .filterNotNull()
-        .flatMapLatest { userId -> productoDao.getProductosConStock(userId) }
+        .flatMapLatest { userId -> repository.getProductosConStock(userId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val baseLotesConProducto: StateFlow<List<LoteConProducto>> = sessionManager.loggedInUserId
+    val baseLotesConProducto: StateFlow<List<LoteConProducto>> = repository.loggedInUserId
         .filterNotNull()
-        .flatMapLatest { userId -> loteDao.getLotesConProductoFEFO(userId) }
+        .flatMapLatest { userId -> repository.getLotesConProductoFEFO(userId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Flujo reactivo filtrado de Productos (Búsqueda + Chip Filter)
@@ -165,19 +156,10 @@ class InventoryViewModel(
 
     fun addProducto(codigoBarras: String, nombre: String, categoria: String, precioVenta: Double = 0.0, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            val userId = sessionManager.loggedInUserId.first() ?: return@launch
-            
-            val producto = Producto(
-                id_usuario = userId,
-                codigo_barras = codigoBarras.trim(),
-                nombre = nombre.trim(),
-                categoria = categoria.trim(),
-                precio_venta = precioVenta,
-                ruta_imagen = null,
-                activo = true
-            )
-            productoDao.insertProducto(producto)
-            onSuccess()
+            val result = repository.addProducto(codigoBarras, nombre, categoria, precioVenta)
+            if (result.isSuccess) {
+                onSuccess()
+            }
         }
     }
 
@@ -190,73 +172,57 @@ class InventoryViewModel(
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
-            val lote = Lote(
-                id_producto = idProducto,
-                cantidad_inicial = cantidad,
-                cantidad_actual = cantidad,
-                costo_unitario = costoUnitario,
-                fecha_adquisicion = System.currentTimeMillis(),
-                fecha_vencimiento = fechaVencimiento,
-                motivo_ingreso = motivo.trim().ifEmpty { "Abastecimiento" }
-            )
-            loteDao.insertLote(lote)
-            onSuccess()
+            val result = repository.addLote(idProducto, cantidad, costoUnitario, fechaVencimiento, motivo)
+            if (result.isSuccess) {
+                onSuccess()
+            }
         }
     }
 
     fun updateProducto(idProducto: Long, codigoBarras: String, nombre: String, categoria: String, precioVenta: Double = 0.0, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            val existing = productoDao.getProductoById(idProducto) ?: return@launch
-            val updated = existing.copy(
-                codigo_barras = codigoBarras.trim(),
-                nombre = nombre.trim(),
-                categoria = categoria.trim(),
-                precio_venta = precioVenta
-            )
-            productoDao.updateProducto(updated)
-            onSuccess()
+            val result = repository.updateProducto(idProducto, codigoBarras, nombre, categoria, precioVenta)
+            if (result.isSuccess) {
+                onSuccess()
+            }
         }
     }
 
     fun deleteProducto(idProducto: Long, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            productoDao.deactivateProducto(idProducto)
-            onSuccess()
+            val result = repository.deleteProducto(idProducto)
+            if (result.isSuccess) {
+                onSuccess()
+            }
         }
     }
 
     fun updateLote(idLote: Long, cantidadActual: Int, costoUnitario: Double, fechaVencimiento: Long?, motivo: String, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            val existing = loteDao.getLoteById(idLote) ?: return@launch
-            val updated = existing.copy(
-                cantidad_actual = cantidadActual,
-                costo_unitario = costoUnitario,
-                fecha_vencimiento = fechaVencimiento,
-                motivo_ingreso = motivo.trim()
-            )
-            loteDao.updateLote(updated)
-            onSuccess()
+            val result = repository.updateLote(idLote, cantidadActual, costoUnitario, fechaVencimiento, motivo)
+            if (result.isSuccess) {
+                onSuccess()
+            }
         }
     }
 
     fun deleteLote(idLote: Long, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            loteDao.deleteLoteById(idLote)
-            onSuccess()
+            val result = repository.deleteLote(idLote)
+            if (result.isSuccess) {
+                onSuccess()
+            }
         }
     }
 }
 
 class InventoryViewModelFactory(
-    private val productoDao: ProductoDao,
-    private val loteDao: LoteDao,
-    private val usuarioDao: UsuarioDao,
-    private val sessionManager: SessionManager
+    private val repository: InventoryRepository
 ) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(InventoryViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return InventoryViewModel(productoDao, loteDao, usuarioDao, sessionManager) as T
+            return InventoryViewModel(repository) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

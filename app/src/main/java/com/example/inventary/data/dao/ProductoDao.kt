@@ -29,6 +29,9 @@ interface ProductoDao {
     @Query("SELECT * FROM productos WHERE id_producto = :id AND activo = 1 LIMIT 1")
     suspend fun getProductoById(id: Long): Producto?
 
+    @Query("SELECT * FROM productos WHERE id_usuario = :idUsuario AND codigo_barras = :codigo AND activo = 1 LIMIT 1")
+    suspend fun getProductoByBarcode(idUsuario: Long, codigo: String): Producto?
+
     @Query("SELECT * FROM productos WHERE id_usuario = :idUsuario AND activo = 1")
     fun getAllProductos(idUsuario: Long): Flow<List<Producto>>
 

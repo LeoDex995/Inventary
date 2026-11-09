@@ -18,4 +18,10 @@ interface UsuarioDao {
 
     @Query("SELECT * FROM usuarios WHERE id_usuario = :id LIMIT 1")
     fun getUsuarioByIdFlow(id: Long): kotlinx.coroutines.flow.Flow<Usuario?>
+
+    @Query("SELECT * FROM usuarios WHERE supabase_uid = :supabaseUid LIMIT 1")
+    suspend fun getUsuarioBySupabaseUid(supabaseUid: String): Usuario?
+
+    @androidx.room.Update
+    suspend fun updateUsuario(usuario: Usuario): Int
 }

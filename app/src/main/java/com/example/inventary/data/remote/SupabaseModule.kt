@@ -9,9 +9,14 @@ import io.github.jan.supabase.storage.Storage
 
 object SupabaseModule {
     val client: SupabaseClient by lazy {
+        val sanitizedUrl = BuildConfig.SUPABASE_URL.trim()
+            .removeSuffix("/rest/v1/")
+            .removeSuffix("/rest/v1")
+            .removeSuffix("/")
+
         createSupabaseClient(
-            supabaseUrl = BuildConfig.SUPABASE_URL,
-            supabaseKey = BuildConfig.SUPABASE_ANON_KEY
+            supabaseUrl = sanitizedUrl,
+            supabaseKey = BuildConfig.SUPABASE_ANON_KEY.trim()
         ) {
             install(Auth) {
                 alwaysAutoRefresh = true

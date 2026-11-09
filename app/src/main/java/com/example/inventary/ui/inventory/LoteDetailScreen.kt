@@ -117,9 +117,12 @@ fun LoteDetailScreen(
                 }
             } else {
                 val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
-                val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
-                val fechaAdq = dateFormat.format(Date(loteConProducto.lote.fecha_adquisicion))
-                val fechaVenc = loteConProducto.lote.fecha_vencimiento?.let { dateFormat.format(Date(it)) } ?: "No especificada (Sin caducidad)"
+                val dateFormatAdq = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
+                val dateFormatVenc = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
+                    timeZone = java.util.TimeZone.getTimeZone("UTC")
+                }
+                val fechaAdq = dateFormatAdq.format(Date(loteConProducto.lote.fecha_adquisicion))
+                val fechaVenc = loteConProducto.lote.fecha_vencimiento?.let { dateFormatVenc.format(Date(it)) } ?: "No especificada (Sin caducidad)"
 
                 Column(
                     modifier = Modifier
