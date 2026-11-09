@@ -11,6 +11,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -154,11 +155,21 @@ class InventoryViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    private val _operationError = MutableStateFlow<String?>(null)
+    val operationError: StateFlow<String?> = _operationError.asStateFlow()
+
+    fun clearError() {
+        _operationError.value = null
+    }
+
     fun addProducto(codigoBarras: String, nombre: String, categoria: String, precioVenta: Double = 0.0, onSuccess: () -> Unit) {
         viewModelScope.launch {
+            _operationError.value = null
             val result = repository.addProducto(codigoBarras, nombre, categoria, precioVenta)
-            if (result.isSuccess) {
+            result.onSuccess {
                 onSuccess()
+            }.onFailure { e ->
+                _operationError.value = e.localizedMessage ?: "Error al guardar el producto"
             }
         }
     }
@@ -172,45 +183,60 @@ class InventoryViewModel(
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
+            _operationError.value = null
             val result = repository.addLote(idProducto, cantidad, costoUnitario, fechaVencimiento, motivo)
-            if (result.isSuccess) {
+            result.onSuccess {
                 onSuccess()
+            }.onFailure { e ->
+                _operationError.value = e.localizedMessage ?: "Error al registrar el lote"
             }
         }
     }
 
     fun updateProducto(idProducto: Long, codigoBarras: String, nombre: String, categoria: String, precioVenta: Double = 0.0, onSuccess: () -> Unit) {
         viewModelScope.launch {
+            _operationError.value = null
             val result = repository.updateProducto(idProducto, codigoBarras, nombre, categoria, precioVenta)
-            if (result.isSuccess) {
+            result.onSuccess {
                 onSuccess()
+            }.onFailure { e ->
+                _operationError.value = e.localizedMessage ?: "Error al actualizar el producto"
             }
         }
     }
 
     fun deleteProducto(idProducto: Long, onSuccess: () -> Unit) {
         viewModelScope.launch {
+            _operationError.value = null
             val result = repository.deleteProducto(idProducto)
-            if (result.isSuccess) {
+            result.onSuccess {
                 onSuccess()
+            }.onFailure { e ->
+                _operationError.value = e.localizedMessage ?: "Error al eliminar el producto"
             }
         }
     }
 
     fun updateLote(idLote: Long, cantidadActual: Int, costoUnitario: Double, fechaVencimiento: Long?, motivo: String, onSuccess: () -> Unit) {
         viewModelScope.launch {
+            _operationError.value = null
             val result = repository.updateLote(idLote, cantidadActual, costoUnitario, fechaVencimiento, motivo)
-            if (result.isSuccess) {
+            result.onSuccess {
                 onSuccess()
+            }.onFailure { e ->
+                _operationError.value = e.localizedMessage ?: "Error al actualizar el lote"
             }
         }
     }
 
     fun deleteLote(idLote: Long, onSuccess: () -> Unit) {
         viewModelScope.launch {
+            _operationError.value = null
             val result = repository.deleteLote(idLote)
-            if (result.isSuccess) {
+            result.onSuccess {
                 onSuccess()
+            }.onFailure { e ->
+                _operationError.value = e.localizedMessage ?: "Error al eliminar el lote"
             }
         }
     }

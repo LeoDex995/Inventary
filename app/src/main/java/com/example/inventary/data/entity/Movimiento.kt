@@ -12,7 +12,7 @@ import androidx.room.PrimaryKey
             entity = Lote::class,
             parentColumns = ["id_lote"],
             childColumns = ["id_lote"],
-            onDelete = ForeignKey.CASCADE
+            onDelete = ForeignKey.SET_NULL
         ),
         ForeignKey(
             entity = Usuario::class,
@@ -29,11 +29,11 @@ import androidx.room.PrimaryKey
 data class Movimiento(
     @PrimaryKey(autoGenerate = true)
     val id_movimiento: Long = 0,
-    val id_lote: Long,
+    val id_lote: Long? = null,
     val id_usuario: Long,
     val tipo_movimiento: TipoMovimiento,
     val cantidad: Int,
-    val precio_venta_total: Double?,
+    val precio_venta_total: Double? = null,
     val motivo: String,
     val fecha_movimiento: Long // timestamp
 )

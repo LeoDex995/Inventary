@@ -30,6 +30,13 @@ fun EditLoteScreen(
 ) {
     val lotes by viewModel.baseLotesConProducto.collectAsStateWithLifecycle()
     val loteConProducto = lotes.find { it.lote.id_lote == loteId }
+    val operationError by viewModel.operationError.collectAsStateWithLifecycle()
+
+    DisposableEffect(Unit) {
+        onDispose {
+            viewModel.clearError()
+        }
+    }
 
     var cantidad by rememberSaveable { mutableStateOf(loteConProducto?.lote?.cantidad_actual?.toString() ?: "") }
     var costoUnitario by rememberSaveable { mutableStateOf(loteConProducto?.lote?.costo_unitario?.toString() ?: "") }
@@ -106,6 +113,43 @@ fun EditLoteScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            if (operationError != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = operationError ?: "",
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = { viewModel.clearError() },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Cerrar",
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = loteConProducto?.producto_nombre ?: "",
                 onValueChange = {},

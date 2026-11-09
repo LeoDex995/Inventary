@@ -229,7 +229,7 @@ class InventoryRepository(
                             tipo_movimiento = TipoMovimiento.SALIDA,
                             cantidad = existing.cantidad_actual,
                             precio_venta_total = null,
-                            motivo = "Baja total de existencias por eliminación de lote",
+                            motivo = "Baja total de existencias por eliminación de lote #$idLote",
                             fecha_movimiento = System.currentTimeMillis()
                         )
                     )
