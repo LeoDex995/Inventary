@@ -6,6 +6,7 @@ import com.example.inventary.data.entity.Usuario
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -16,6 +17,9 @@ class AuthRepository(
     private val usuarioDao: UsuarioDao,
     private val sessionManager: SessionManager
 ) {
+    val savedEmail: Flow<String> = sessionManager.savedEmail
+    val rememberMe: Flow<Boolean> = sessionManager.rememberMe
+
     /**
      * Registra un nuevo usuario en Supabase Auth y crea/sincroniza el registro espejo en Room.
      */
@@ -45,9 +49,9 @@ class AuthRepository(
 
     /**
      * Inicia sesión contra Supabase Auth, sincroniza el usuario en Room
-     * y persiste la sesión en DataStore (SessionManager).
+     * y persiste la sesión y preferencia de recordatorio en DataStore (SessionManager).
      */
-    suspend fun login(correo: String, contrasena: String): Result<Long> {
+    suspend fun login(correo: String, contrasena: String, recordar: Boolean = true): Result<Long> {
         return runCatching {
             val cleanEmail = correo.trim().lowercase()
 
@@ -71,9 +75,10 @@ class AuthRepository(
 
             sessionManager.saveSession(
                 userId = localUserId,
-                supabaseUid = remoteUser.id
+                supabaseUid = remoteUser.id,
+                rememberMe = recordar,
+                email = cleanEmail
             )
-
             localUserId
         }
     }
@@ -132,4 +137,3 @@ class AuthRepository(
         )
     }
 }
-

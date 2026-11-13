@@ -6,7 +6,9 @@ import androidx.lifecycle.viewModelScope
 import com.example.inventary.data.repository.AuthRepository
 import io.github.jan.supabase.exceptions.HttpRequestException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class AuthViewModel(
@@ -15,6 +17,18 @@ class AuthViewModel(
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Idle)
     val authState: StateFlow<AuthState> = _authState
+
+    val savedEmail: StateFlow<String> = authRepository.savedEmail.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        ""
+    )
+
+    val rememberMe: StateFlow<Boolean> = authRepository.rememberMe.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        true
+    )
 
     private fun parseAuthError(e: Throwable): String {
         val msg = e.message.orEmpty()
@@ -49,10 +63,10 @@ class AuthViewModel(
         }
     }
 
-    fun login(correo: String, contrasena: String) {
+    fun login(correo: String, contrasena: String, recordar: Boolean = true) {
         viewModelScope.launch {
             _authState.value = AuthState.Loading
-            val result = authRepository.login(correo, contrasena)
+            val result = authRepository.login(correo, contrasena, recordar)
             result.onSuccess {
                 _authState.value = AuthState.Success
             }.onFailure { e ->

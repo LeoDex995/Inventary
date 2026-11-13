@@ -1,6 +1,7 @@
 package com.example.inventary.ui.auth
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -28,12 +29,24 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit
 ) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
+    val savedEmail by viewModel.savedEmail.collectAsStateWithLifecycle()
+    val savedRememberMe by viewModel.rememberMe.collectAsStateWithLifecycle()
 
     var correo by rememberSaveable { mutableStateOf("") }
     var contrasena by rememberSaveable { mutableStateOf("") }
+    var recordar by rememberSaveable { mutableStateOf(true) }
+    var initializedFromPrefs by rememberSaveable { mutableStateOf(false) }
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var showResetPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var resetEmail by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(savedEmail, savedRememberMe) {
+        if (!initializedFromPrefs && savedEmail.isNotEmpty()) {
+            correo = savedEmail
+            recordar = savedRememberMe
+            initializedFromPrefs = true
+        }
+    }
 
     LaunchedEffect(authState) {
         if (authState is AuthState.Success) {
@@ -181,8 +194,27 @@ fun LoginScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { recordar = !recordar }
+                                .padding(end = 8.dp)
+                        ) {
+                            Checkbox(
+                                checked = recordar,
+                                onCheckedChange = { recordar = it }
+                            )
+                            Text(
+                                text = "Recordarme",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
                         TextButton(
                             onClick = {
                                 resetEmail = correo
@@ -229,7 +261,7 @@ fun LoginScreen(
                     }
 
                     Button(
-                        onClick = { viewModel.login(correo.trim(), contrasena) },
+                        onClick = { viewModel.login(correo.trim(), contrasena, recordar) },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp),
@@ -237,7 +269,10 @@ fun LoginScreen(
                         enabled = correo.isNotBlank() && contrasena.isNotBlank() && authState !is AuthState.Loading
                     ) {
                         if (authState is AuthState.Loading) {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp), color = MaterialTheme.colorScheme.onPrimary)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
                         } else {
                             Text("Entrar", style = MaterialTheme.typography.titleMedium)
                         }

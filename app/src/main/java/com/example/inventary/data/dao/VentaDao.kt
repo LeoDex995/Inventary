@@ -3,7 +3,6 @@ package com.example.inventary.data.dao
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
-import androidx.room.Transaction
 import com.example.inventary.data.entity.DetalleVenta
 import com.example.inventary.data.entity.Venta
 import kotlinx.coroutines.flow.Flow
@@ -27,6 +26,19 @@ data class TopProductoVendido(
     val total_unidades: Int,
     val total_ingresos: Double
 )
+
+data class ReporteProductoSalida(
+    val id_producto: Long,
+    val producto_nombre: String,
+    val categoria: String,
+    val codigo_barras: String,
+    val unidades_vendidas: Int,
+    val ingresos_generados: Double,
+    val costo_total: Double
+) {
+    val ganancia_neta: Double
+        get() = ingresos_generados - costo_total
+}
 
 @Dao
 interface VentaDao {
@@ -52,6 +64,41 @@ interface VentaDao {
         ORDER BY d.id_detalle ASC
     """)
     suspend fun getDetallesPorVenta(idVenta: Long): List<DetalleVentaConProducto>
+
+    @Query("""
+        SELECT * FROM ventas 
+        WHERE id_usuario = :userId 
+          AND fecha_venta BETWEEN :fechaInicio AND :fechaFin 
+        ORDER BY fecha_venta DESC
+    """)
+    fun getVentasPorRango(
+        userId: Long,
+        fechaInicio: Long,
+        fechaFin: Long
+    ): Flow<List<Venta>>
+
+    @Query("""
+        SELECT 
+            p.id_producto AS id_producto,
+            p.nombre AS producto_nombre,
+            p.categoria AS categoria,
+            p.codigo_barras AS codigo_barras,
+            COALESCE(SUM(dv.cantidad), 0) AS unidades_vendidas,
+            COALESCE(SUM(dv.subtotal), 0.0) AS ingresos_generados,
+            COALESCE(SUM(dv.cantidad * dv.costo_unitario), 0.0) AS costo_total
+        FROM detalles_venta dv
+        INNER JOIN ventas v ON dv.id_venta = v.id_venta
+        INNER JOIN productos p ON dv.id_producto = p.id_producto
+        WHERE v.id_usuario = :userId
+          AND v.fecha_venta BETWEEN :fechaInicio AND :fechaFin
+        GROUP BY p.id_producto
+        ORDER BY unidades_vendidas DESC, ingresos_generados DESC
+    """)
+    fun getReporteSalidaProductos(
+        userId: Long,
+        fechaInicio: Long,
+        fechaFin: Long
+    ): Flow<List<ReporteProductoSalida>>
 
     @Query("""
         SELECT SUM(total_venta) 

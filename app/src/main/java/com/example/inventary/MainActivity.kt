@@ -40,6 +40,8 @@ import com.example.inventary.ui.sales.SalesViewModel
 import com.example.inventary.ui.sales.SalesViewModelFactory
 import com.example.inventary.ui.scanner.BarcodeScannerScreen
 import com.example.inventary.ui.stats.StatisticsScreen
+import com.example.inventary.ui.stats.StatisticsViewModel
+import com.example.inventary.ui.stats.StatisticsViewModelFactory
 import com.example.inventary.ui.theme.InventaryTheme
 import kotlinx.coroutines.launch
 
@@ -76,6 +78,10 @@ class MainActivity : ComponentActivity() {
 
         val inventoryFactory = InventoryViewModelFactory(inventoryRepository)
         val salesFactory = SalesViewModelFactory(salesRepository)
+        val statisticsFactory = StatisticsViewModelFactory(
+            ventaDao = database.ventaDao(),
+            sessionManager = sessionManager
+        )
 
         setContent {
             InventaryTheme {
@@ -88,6 +94,14 @@ class MainActivity : ComponentActivity() {
 
                 LaunchedEffect(loggedInUserId) {
                     if (loggedInUserId != -1L && initialStartDestination == null) {
+                        if (savedInstanceState == null && loggedInUserId != null) {
+                            val cleared = sessionManager.clearSessionIfNotRemembered()
+                            if (cleared) {
+                                authRepository.logout()
+                                initialStartDestination = "login"
+                                return@LaunchedEffect
+                            }
+                        }
                         initialStartDestination = if (loggedInUserId == null) "login" else "home"
                     }
                 }
@@ -349,7 +363,9 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 composable("statistics") {
+                                    val statsViewModel: StatisticsViewModel = viewModel(factory = statisticsFactory)
                                     StatisticsScreen(
+                                        viewModel = statsViewModel,
                                         onOpenDrawer = { scope.launch { drawerState.open() } },
                                         onNavigateBack = { navController.popBackStack() },
                                         onNavigateToHome = {
