@@ -101,11 +101,13 @@ class MainActivity : ComponentActivity() {
             loteDao = database.loteDao(),
             ventaDao = database.ventaDao(),
             movimientoDao = database.movimientoDao(),
-            sessionManager = sessionManager
+            sessionManager = sessionManager,
+            supabase = SupabaseModule.client,
+            syncRepository = syncRepository
         )
 
         val inventoryFactory = InventoryViewModelFactory(inventoryRepository)
-        val salesFactory = SalesViewModelFactory(salesRepository)
+        val salesFactory = SalesViewModelFactory(salesRepository, syncRepository)
         val statisticsFactory = StatisticsViewModelFactory(
             ventaDao = database.ventaDao(),
             sessionManager = sessionManager

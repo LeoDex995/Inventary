@@ -7,7 +7,10 @@ import com.example.inventary.data.dao.DetalleVentaConProducto
 import com.example.inventary.data.entity.Producto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.Venta
+import com.example.inventary.data.remote.dto.CartPresenceItem
+import com.example.inventary.data.remote.dto.PosPresencePayload
 import com.example.inventary.data.repository.SalesRepository
+import com.example.inventary.data.repository.SyncRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,8 +18,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -28,6 +33,15 @@ data class CartItem(
 ) {
     val subtotal: Double
         get() = cantidad * precioUnitario
+}
+
+data class ValidatedCartItem(
+    val cartItem: CartItem,
+    val liveStockDisponible: Int,
+    val isOverStock: Boolean
+) {
+    val subtotal: Double
+        get() = cartItem.subtotal
 }
 
 data class ReceiptItem(
@@ -51,7 +65,8 @@ data class VentaReceipt(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SalesViewModel(
-    private val salesRepository: SalesRepository
+    private val salesRepository: SalesRepository,
+    private val syncRepository: SyncRepository
 ) : ViewModel() {
 
     val userId: StateFlow<Long?> = salesRepository.loggedInUserId.stateIn(
@@ -124,6 +139,64 @@ class SalesViewModel(
         items.sumOf { it.subtotal }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
+    // Capa 2: Validación reactiva de stock disponible contra el carrito vivo
+    val validatedCartItems: StateFlow<List<ValidatedCartItem>> = combine(
+        _cartItems,
+        availableProducts
+    ) { cartList, liveProducts ->
+        cartList.map { item ->
+            val liveProd = liveProducts.find { it.producto.id_producto == item.producto.id_producto }
+            val liveStock = liveProd?.stockTotal ?: 0
+            ValidatedCartItem(
+                cartItem = item.copy(stockDisponible = liveStock),
+                liveStockDisponible = liveStock,
+                isOverStock = item.cantidad > liveStock
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val hasStockConflict: StateFlow<Boolean> = validatedCartItems.map { list ->
+        list.any { it.isOverStock }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    // Capa 3: Monitoreo en tiempo real de productos reservados en carritos de otros vendedores
+    val otherSellersCartItems: StateFlow<Map<Long, Int>> = syncRepository.otherUsersPresence.map { presenceList ->
+        val map = mutableMapOf<Long, Int>()
+        for (p in presenceList) {
+            for (item in p.items) {
+                map[item.productoId] = (map[item.productoId] ?: 0) + item.cantidad
+            }
+        }
+        map
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
+    private fun broadcastCartPresence() {
+        viewModelScope.launch {
+            val activeUid = salesRepository.activeNegocioUid.first() ?: return@launch
+            val currentUid = salesRepository.loggedInUserId.first()?.toString() ?: "cajero"
+            val payload = PosPresencePayload(
+                userId = currentUid,
+                userName = "Cajero",
+                items = _cartItems.value.map { CartPresenceItem(productoId = it.producto.id_producto, cantidad = it.cantidad) }
+            )
+            syncRepository.trackPosPresence(activeUid, payload, viewModelScope)
+        }
+    }
+
+    fun adjustCartToAvailableStock() {
+        val currentValidated = validatedCartItems.value
+        val adjusted = currentValidated.mapNotNull { item ->
+            if (item.liveStockDisponible <= 0) {
+                null
+            } else {
+                val adjustedQty = item.cartItem.cantidad.coerceAtMost(item.liveStockDisponible)
+                item.cartItem.copy(cantidad = adjustedQty, stockDisponible = item.liveStockDisponible)
+            }
+        }
+        _cartItems.value = adjusted
+        broadcastCartPresence()
+    }
+
     fun addToCart(producto: Producto, stockDisponible: Int, quantity: Int = 1): Boolean {
         if (stockDisponible <= 0) return false
 
@@ -147,6 +220,7 @@ class SalesViewModel(
             )
         }
         _cartItems.value = currentList
+        broadcastCartPresence()
         return true
     }
 
@@ -185,6 +259,7 @@ class SalesViewModel(
                 currentList[index] = item.copy(cantidad = safeQty)
             }
             _cartItems.value = currentList
+            broadcastCartPresence()
         }
     }
 
@@ -200,10 +275,15 @@ class SalesViewModel(
 
     fun removeFromCart(productoId: Long) {
         _cartItems.value = _cartItems.value.filter { it.producto.id_producto != productoId }
+        broadcastCartPresence()
     }
 
     fun clearCart() {
         _cartItems.value = emptyList()
+        broadcastCartPresence()
+        viewModelScope.launch {
+            syncRepository.clearPosPresence()
+        }
     }
 
     fun dismissReceipt() {
@@ -230,6 +310,11 @@ class SalesViewModel(
         val currentUserId = userId.value
         if (currentUserId == null) {
             onComplete(false, "No hay sesión de usuario activa")
+            return
+        }
+
+        if (hasStockConflict.value) {
+            onComplete(false, "No se puede cobrar: algunos productos superan el stock disponible. Ajusta el carrito antes de cobrar.")
             return
         }
 
@@ -268,12 +353,13 @@ class SalesViewModel(
 }
 
 class SalesViewModelFactory(
-    private val salesRepository: SalesRepository
+    private val salesRepository: SalesRepository,
+    private val syncRepository: SyncRepository
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(SalesViewModel::class.java)) {
-            return SalesViewModel(salesRepository) as T
+            return SalesViewModel(salesRepository, syncRepository) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

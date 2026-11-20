@@ -13,11 +13,24 @@ import com.example.inventary.data.entity.Movimiento
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.TipoMovimiento
 import com.example.inventary.data.entity.Venta
+import com.example.inventary.data.remote.dto.VentaRpcResponse
 import com.example.inventary.ui.sales.CartItem
 import com.example.inventary.ui.sales.ReceiptItem
 import com.example.inventary.ui.sales.VentaReceipt
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+class StockConflictException(
+    val productoNombre: String,
+    val cantidadSolicitada: Int,
+    val stockDisponible: Int,
+    message: String = "Conflicto de stock para '$productoNombre': Se solicitaron $cantidadSolicitada unidades, pero solo quedan $stockDisponible disponibles."
+) : Exception(message)
 
 class SalesRepository(
     private val database: InventaryDatabase,
@@ -25,10 +38,13 @@ class SalesRepository(
     private val loteDao: LoteDao,
     private val ventaDao: VentaDao,
     private val movimientoDao: MovimientoDao,
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val supabase: SupabaseClient,
+    private val syncRepository: SyncRepository
 ) {
     val loggedInUserId: Flow<Long?> = sessionManager.loggedInUserId
     val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
+    val activeNegocioUid: Flow<String?> = sessionManager.activeNegocioUid
 
     fun getAvailableProducts(negocioId: Long): Flow<List<ProductoConStock>> {
         return productoDao.getProductosConStock(negocioId)
@@ -43,9 +59,10 @@ class SalesRepository(
     }
 
     /**
-     * Motor de Venta FEFO / FIFO Atómico en Room.
-     * Descuenta los lotes ordenados por caducidad (los que vencen antes salen primero).
-     * Registra Venta, Detalles de Venta, y Movimientos de SALIDA en una única transacción atómica.
+     * Motor de Venta FEFO Atómico.
+     * Capa 1: Intenta ejecutar el RPC procesar_venta_fefo en PostgreSQL con bloqueo FOR UPDATE.
+     * Si detecta concurrencia, arroja StockConflictException.
+     * Si no hay conexión o falla la red, ejecuta el cobro localmente en Room y marca PENDING_SYNC.
      */
     suspend fun processCheckout(
         itemsToSell: List<CartItem>,
@@ -56,6 +73,7 @@ class SalesRepository(
         return runCatching {
             val negocioId = sessionManager.activeNegocioId.first()
                 ?: throw IllegalStateException("No hay un negocio activo seleccionado")
+            val negocioUid = sessionManager.activeNegocioUid.first()
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
 
@@ -68,123 +86,215 @@ class SalesRepository(
                 throw IllegalArgumentException("El monto recibido no puede ser menor al total de la venta")
             }
 
-            database.withTransaction {
-                // 1. Verificación previa de existencias FEFO para todos los productos
-                for (item in itemsToSell) {
-                    val lotesDisponibles = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
-                    val totalDisponible = lotesDisponibles.sumOf { it.cantidad_actual }
-                    if (totalDisponible < item.cantidad) {
-                        throw IllegalStateException(
-                            "Stock insuficiente para '${item.producto.nombre}'. Disponible: $totalDisponible, Requerido: ${item.cantidad}"
-                        )
-                    }
-                }
+            val timestamp = System.currentTimeMillis()
 
-                val timestamp = System.currentTimeMillis()
-                var costoTotalAcumulado = 0.0
-                val detallesToInsert = mutableListOf<DetalleVenta>()
-                val receiptItems = mutableListOf<ReceiptItem>()
-                val movimientosToInsert = mutableListOf<Movimiento>()
-
-                // 2. Deducir existencias lote por lote bajo FEFO
-                for (item in itemsToSell) {
-                    var restantePorDescontar = item.cantidad
-                    val lotesDisponibles = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
-                    var subtotalProducto = 0.0
-
-                    for (lote in lotesDisponibles) {
-                        if (restantePorDescontar <= 0) break
-
-                        val unidadesADescontar = minOf(restantePorDescontar, lote.cantidad_actual)
-                        val nuevoStockLote = lote.cantidad_actual - unidadesADescontar
-                        val subtotalLote = unidadesADescontar * item.producto.precio_venta
-
-                        // Actualizar Lote en memoria para guardarlo
-                        lote.let {
-                            val updatedLote = it.copy(cantidad_actual = nuevoStockLote)
-                            loteDao.updateLote(updatedLote)
+            // 1. Intento por RPC atómico en Supabase si hay negocio remoto activo
+            if (!negocioUid.isNullOrBlank()) {
+                try {
+                    val pItems = buildJsonArray {
+                        for (item in itemsToSell) {
+                            val prodUid = item.producto.supabase_id
+                            if (prodUid.isNotBlank()) {
+                                add(buildJsonObject {
+                                    put("producto_id", prodUid)
+                                    put("cantidad", item.cantidad)
+                                    put("precio_unitario", item.producto.precio_venta)
+                                })
+                            }
                         }
-
-                        // Preparar detalle de venta (con costo unitario histórico capturado)
-                        detallesToInsert.add(
-                            DetalleVenta(
-                                id_venta = 0, // Se actualizará al generar id_venta
-                                id_producto = item.producto.id_producto,
-                                id_lote = lote.id_lote,
-                                cantidad = unidadesADescontar,
-                                precio_unitario = item.producto.precio_venta,
-                                costo_unitario = lote.costo_unitario,
-                                subtotal = subtotalLote
-                            )
-                        )
-
-                        // Preparar movimiento de salida para auditoría
-                        movimientosToInsert.add(
-                            Movimiento(
-                                id_negocio = negocioId,
-                                id_lote = lote.id_lote,
-                                id_usuario = userId,
-                                tipo_movimiento = TipoMovimiento.SALIDA,
-                                cantidad = unidadesADescontar,
-                                precio_venta_total = subtotalLote,
-                                motivo = "Venta POS",
-                                fecha_movimiento = timestamp
-                            )
-                        )
-
-                        costoTotalAcumulado += (unidadesADescontar * lote.costo_unitario)
-                        subtotalProducto += subtotalLote
-                        restantePorDescontar -= unidadesADescontar
                     }
 
-                    receiptItems.add(
+                    val params = buildJsonObject {
+                        put("p_negocio_id", negocioUid)
+                        put("p_fecha_venta", timestamp)
+                        put("p_metodo_pago", metodoPago)
+                        if (montoRecibido != null) put("p_monto_recibido", montoRecibido)
+                        if (notas != null) put("p_notas", notas)
+                        put("p_items", pItems)
+                    }
+
+                    val rpcResponse = supabase.postgrest.rpc("procesar_venta_fefo", params).decodeAs<VentaRpcResponse>()
+
+                    // Sincronizar de inmediato la venta y el descuento oficial a Room
+                    runCatching { syncRepository.syncDownBusiness(negocioUid) }
+
+                    val localVenta = ventaDao.getVentaBySupabaseId(rpcResponse.venta_id)
+                    val receiptItems = itemsToSell.map { item ->
                         ReceiptItem(
                             productoNombre = item.producto.nombre,
                             cantidad = item.cantidad,
                             precioUnitario = item.producto.precio_venta,
-                            subtotal = subtotalProducto
+                            subtotal = item.subtotal
                         )
+                    }
+
+                    return@runCatching VentaReceipt(
+                        idVenta = localVenta?.id_venta ?: 0L,
+                        fecha = timestamp,
+                        items = receiptItems,
+                        totalVenta = rpcResponse.total_venta,
+                        costoTotal = rpcResponse.costo_total,
+                        metodoPago = metodoPago,
+                        montoRecibido = montoRecibido,
+                        cambio = rpcResponse.cambio,
+                        notas = notas
+                    )
+                } catch (e: Exception) {
+                    val msg = e.message ?: ""
+                    if (msg.contains("STOCK_CONFLICTO")) {
+                        val parts = msg.substringAfter("STOCK_CONFLICTO|").split("|")
+                        val prodNombre = parts.getOrNull(0) ?: "Producto"
+                        val solicitado = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+                        val disponible = parts.getOrNull(2)?.trim()?.takeWhile { it.isDigit() }?.toIntOrNull() ?: 0
+                        runCatching { syncRepository.syncDownBusiness(negocioUid) }
+                        throw StockConflictException(
+                            productoNombre = prodNombre,
+                            cantidadSolicitada = solicitado,
+                            stockDisponible = disponible,
+                            message = "Conflicto de stock para '$prodNombre': Se solicitaron $solicitado pero solo quedan $disponible en inventario."
+                        )
+                    }
+                    // Si no es conflicto de stock sino falla de conectividad, se recurre al cobro local offline
+                }
+            }
+
+            // 2. Fallback de Cobro Local Atómico en Room (Tolerancia Offline)
+            executeLocalCheckout(
+                itemsToSell = itemsToSell,
+                metodoPago = metodoPago,
+                montoRecibido = montoRecibido,
+                notas = notas,
+                negocioId = negocioId,
+                userId = userId,
+                timestamp = timestamp,
+                totalVenta = totalVenta
+            )
+        }
+    }
+
+    private suspend fun executeLocalCheckout(
+        itemsToSell: List<CartItem>,
+        metodoPago: String,
+        montoRecibido: Double?,
+        notas: String?,
+        negocioId: Long,
+        userId: Long,
+        timestamp: Long,
+        totalVenta: Double
+    ): VentaReceipt {
+        return database.withTransaction {
+            // Verificación previa de existencias FEFO para todos los productos
+            for (item in itemsToSell) {
+                val lotesDisponibles = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
+                val totalDisponible = lotesDisponibles.sumOf { it.cantidad_actual }
+                if (totalDisponible < item.cantidad) {
+                    throw IllegalStateException(
+                        "Stock insuficiente para '${item.producto.nombre}'. Disponible: $totalDisponible, Requerido: ${item.cantidad}"
                     )
                 }
+            }
 
-                // 3. Insertar Cabecera de la Venta
-                val cambio = if (metodoPago == "EFECTIVO" && montoRecibido != null) {
-                    (montoRecibido - totalVenta).coerceAtLeast(0.0)
-                } else null
+            var costoTotalAcumulado = 0.0
+            val detallesToInsert = mutableListOf<DetalleVenta>()
+            val receiptItems = mutableListOf<ReceiptItem>()
+            val movimientosToInsert = mutableListOf<Movimiento>()
 
-                val venta = Venta(
-                    id_negocio = negocioId,
-                    id_usuario = userId,
-                    fecha_venta = timestamp,
-                    total_venta = totalVenta,
-                    costo_total = costoTotalAcumulado,
-                    metodo_pago = metodoPago,
-                    monto_recibido = montoRecibido,
-                    cambio = cambio,
-                    notas = notas
-                )
-                val generatedVentaId = ventaDao.insertVenta(venta)
+            // Deducir existencias lote por lote bajo FEFO
+            for (item in itemsToSell) {
+                var restantePorDescontar = item.cantidad
+                val lotesDisponibles = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
+                var subtotalProducto = 0.0
 
-                // 4. Actualizar id_venta en los detalles y en los movimientos e insertarlos
-                val finalDetalles = detallesToInsert.map { it.copy(id_venta = generatedVentaId) }
-                ventaDao.insertDetalles(finalDetalles)
+                for (lote in lotesDisponibles) {
+                    if (restantePorDescontar <= 0) break
 
-                for (movimiento in movimientosToInsert) {
-                    movimientoDao.insertMovimiento(movimiento.copy(motivo = "Venta POS #$generatedVentaId"))
+                    val unidadesADescontar = minOf(restantePorDescontar, lote.cantidad_actual)
+                    val nuevoStockLote = lote.cantidad_actual - unidadesADescontar
+                    val subtotalLote = unidadesADescontar * item.producto.precio_venta
+
+                    loteDao.updateLote(lote.copy(cantidad_actual = nuevoStockLote, sync_status = "PENDING_SYNC"))
+
+                    detallesToInsert.add(
+                        DetalleVenta(
+                            supabase_id = java.util.UUID.randomUUID().toString(),
+                            id_venta = 0,
+                            id_producto = item.producto.id_producto,
+                            id_lote = lote.id_lote,
+                            cantidad = unidadesADescontar,
+                            precio_unitario = item.producto.precio_venta,
+                            costo_unitario = lote.costo_unitario,
+                            subtotal = subtotalLote
+                        )
+                    )
+
+                    movimientosToInsert.add(
+                        Movimiento(
+                            supabase_id = java.util.UUID.randomUUID().toString(),
+                            id_negocio = negocioId,
+                            id_lote = lote.id_lote,
+                            id_usuario = userId,
+                            tipo_movimiento = TipoMovimiento.SALIDA,
+                            cantidad = unidadesADescontar,
+                            precio_venta_total = subtotalLote,
+                            motivo = "Venta POS",
+                            fecha_movimiento = timestamp,
+                            sync_status = "PENDING_SYNC"
+                        )
+                    )
+
+                    costoTotalAcumulado += (unidadesADescontar * lote.costo_unitario)
+                    subtotalProducto += subtotalLote
+                    restantePorDescontar -= unidadesADescontar
                 }
 
-                VentaReceipt(
-                    idVenta = generatedVentaId,
-                    fecha = timestamp,
-                    items = receiptItems,
-                    totalVenta = totalVenta,
-                    costoTotal = costoTotalAcumulado,
-                    metodoPago = metodoPago,
-                    montoRecibido = montoRecibido,
-                    cambio = cambio,
-                    notas = notas
+                receiptItems.add(
+                    ReceiptItem(
+                        productoNombre = item.producto.nombre,
+                        cantidad = item.cantidad,
+                        precioUnitario = item.producto.precio_venta,
+                        subtotal = subtotalProducto
+                    )
                 )
             }
+
+            val cambio = if (metodoPago == "EFECTIVO" && montoRecibido != null) {
+                (montoRecibido - totalVenta).coerceAtLeast(0.0)
+            } else null
+
+            val venta = Venta(
+                supabase_id = java.util.UUID.randomUUID().toString(),
+                id_negocio = negocioId,
+                id_usuario = userId,
+                fecha_venta = timestamp,
+                total_venta = totalVenta,
+                costo_total = costoTotalAcumulado,
+                metodo_pago = metodoPago,
+                monto_recibido = montoRecibido,
+                cambio = cambio,
+                notas = notas,
+                sync_status = "PENDING_SYNC"
+            )
+            val generatedVentaId = ventaDao.insertVenta(venta)
+
+            val finalDetalles = detallesToInsert.map { it.copy(id_venta = generatedVentaId) }
+            ventaDao.insertDetalles(finalDetalles)
+
+            for (movimiento in movimientosToInsert) {
+                movimientoDao.insertMovimiento(movimiento.copy(motivo = "Venta POS #$generatedVentaId"))
+            }
+
+            VentaReceipt(
+                idVenta = generatedVentaId,
+                fecha = timestamp,
+                items = receiptItems,
+                totalVenta = totalVenta,
+                costoTotal = costoTotalAcumulado,
+                metodoPago = metodoPago,
+                montoRecibido = montoRecibido,
+                cambio = cambio,
+                notas = notas
+            )
         }
     }
 }
+

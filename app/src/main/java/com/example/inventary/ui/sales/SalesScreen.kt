@@ -3,6 +3,7 @@ package com.example.inventary.ui.sales
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +55,9 @@ fun SalesScreen(
     onClearScannedBarcode: () -> Unit = {}
 ) {
     val cartItems by salesViewModel.cartItems.collectAsStateWithLifecycle()
+    val validatedCartItems by salesViewModel.validatedCartItems.collectAsStateWithLifecycle()
+    val hasStockConflict by salesViewModel.hasStockConflict.collectAsStateWithLifecycle()
+    val otherSellersCartItems by salesViewModel.otherSellersCartItems.collectAsStateWithLifecycle()
     val totalArticulos by salesViewModel.totalArticulos.collectAsStateWithLifecycle()
     val totalImporte by salesViewModel.totalImporte.collectAsStateWithLifecycle()
     val availableProducts by salesViewModel.availableProducts.collectAsStateWithLifecycle()
@@ -179,9 +183,52 @@ fun SalesScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                        if (hasStockConflict) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Surface(
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Warning,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = "Stock insuficiente en el carrito",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                    TextButton(
+                                        onClick = { salesViewModel.adjustCartToAvailableStock() }
+                                    ) {
+                                        Text(
+                                            "Ajustar",
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         Button(
                             onClick = { showCheckoutDialog = true },
+                            enabled = !hasStockConflict && !isProcessing,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp),
@@ -193,7 +240,7 @@ fun SalesScreen(
                             Icon(Icons.Filled.ShoppingCartCheckout, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Cobrar  •  ${currencyFormat.format(totalImporte)}",
+                                text = if (hasStockConflict) "Stock Insuficiente" else "Cobrar  •  ${currencyFormat.format(totalImporte)}",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -313,24 +360,25 @@ fun SalesScreen(
                             }
                         }
 
-                        items(cartItems, key = { it.producto.id_producto }) { item ->
+                        items(validatedCartItems, key = { it.cartItem.producto.id_producto }) { validatedItem ->
                             CartItemCard(
-                                item = item,
+                                validatedItem = validatedItem,
+                                otherSellersCount = otherSellersCartItems[validatedItem.cartItem.producto.id_producto] ?: 0,
                                 currencyFormat = currencyFormat,
                                 onIncrement = {
                                     salesViewModel.updateQuantity(
-                                        item.producto.id_producto,
-                                        item.cantidad + 1
+                                        validatedItem.cartItem.producto.id_producto,
+                                        validatedItem.cartItem.cantidad + 1
                                     )
                                 },
                                 onDecrement = {
                                     salesViewModel.updateQuantity(
-                                        item.producto.id_producto,
-                                        item.cantidad - 1
+                                        validatedItem.cartItem.producto.id_producto,
+                                        validatedItem.cartItem.cantidad - 1
                                     )
                                 },
                                 onRemove = {
-                                    salesViewModel.removeFromCart(item.producto.id_producto)
+                                    salesViewModel.removeFromCart(validatedItem.cartItem.producto.id_producto)
                                 }
                             )
                         }
@@ -396,6 +444,7 @@ fun SalesScreen(
         CatalogModalSheet(
             products = availableProducts,
             cartItems = cartItems,
+            otherSellersItems = otherSellersCartItems,
             searchQuery = catalogQuery,
             onSearchQueryChange = { salesViewModel.catalogSearchQuery.value = it },
             currencyFormat = currencyFormat,
@@ -473,129 +522,193 @@ fun SalesScreen(
 
 @Composable
 fun CartItemCard(
-    item: CartItem,
+    validatedItem: ValidatedCartItem,
     currencyFormat: NumberFormat,
+    otherSellersCount: Int = 0,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     onRemove: () -> Unit
 ) {
+    val item = validatedItem.cartItem
+    val isConflict = validatedItem.isOverStock
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
+            containerColor = if (isConflict) MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.25f)
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        ),
+        border = if (isConflict) BorderStroke(1.5.dp, MaterialTheme.colorScheme.error) else null
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
+                .padding(14.dp)
         ) {
-            // Icono / Avatar del producto
-            Box(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = item.producto.nombre.take(1).uppercase(),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = item.producto.nombre,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                // Icono / Avatar del producto
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isConflict) MaterialTheme.colorScheme.error.copy(alpha = 0.15f)
+                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = item.producto.categoria,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = "•",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.outline
-                    )
-                    Text(
-                        text = "Stock: ${item.stockDisponible}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (item.cantidad >= item.stockDisponible) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                        fontWeight = if (item.cantidad >= item.stockDisponible) FontWeight.Bold else FontWeight.Normal
+                        text = item.producto.nombre.take(1).uppercase(),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isConflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                     )
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "${currencyFormat.format(item.precioUnitario)} c/u",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
 
-            Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-            // Selector de cantidad y Subtotal
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = currencyFormat.format(item.subtotal),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
-                ) {
-                    IconButton(
-                        onClick = onDecrement,
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (item.cantidad == 1) Icons.Filled.Delete else Icons.Filled.Remove,
-                            contentDescription = "Disminuir",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (item.cantidad == 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${item.cantidad}",
+                        text = item.producto.nombre,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-
-                    IconButton(
-                        onClick = onIncrement,
-                        enabled = item.cantidad < item.stockDisponible,
-                        modifier = Modifier.size(32.dp)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Add,
-                            contentDescription = "Aumentar",
-                            modifier = Modifier.size(16.dp),
-                            tint = if (item.cantidad < item.stockDisponible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                        Text(
+                            text = item.producto.categoria,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                        Text(
+                            text = "Stock: ${validatedItem.liveStockDisponible}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isConflict || item.cantidad >= validatedItem.liveStockDisponible) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                            fontWeight = if (isConflict || item.cantidad >= validatedItem.liveStockDisponible) FontWeight.Bold else FontWeight.Normal
                         )
                     }
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "${currencyFormat.format(item.precioUnitario)} c/u",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                // Selector de cantidad y Subtotal
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = currencyFormat.format(item.subtotal),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isConflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp))
+                    ) {
+                        IconButton(
+                            onClick = onDecrement,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (item.cantidad == 1) Icons.Filled.Delete else Icons.Filled.Remove,
+                                contentDescription = "Disminuir",
+                                modifier = Modifier.size(16.dp),
+                                tint = if (item.cantidad == 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+
+                        Text(
+                            text = "${item.cantidad}",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+
+                        IconButton(
+                            onClick = onIncrement,
+                            enabled = item.cantidad < validatedItem.liveStockDisponible,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = "Aumentar",
+                                modifier = Modifier.size(16.dp),
+                                tint = if (item.cantidad < validatedItem.liveStockDisponible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Badges informativos de concurrencia y conflicto
+            if (isConflict) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.error.copy(alpha = 0.12f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.Warning,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Excede existencias reales (${validatedItem.liveStockDisponible} disp.)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            } else if (otherSellersCount > 0) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Filled.ShoppingCart,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Otro vendedor tiene $otherSellersCount en su carrito",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
@@ -830,6 +943,7 @@ fun SaleHistoryCard(
 fun CatalogModalSheet(
     products: List<ProductoConStock>,
     cartItems: List<CartItem>,
+    otherSellersItems: Map<Long, Int> = emptyMap(),
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     currencyFormat: NumberFormat,
@@ -914,6 +1028,7 @@ fun CatalogModalSheet(
                         val inCart = cartItems.find { it.producto.id_producto == item.producto.id_producto }
                         val currentQtyInCart = inCart?.cantidad ?: 0
                         val isFullyInCart = currentQtyInCart >= item.stockTotal
+                        val otherQtyInCart = otherSellersItems[item.producto.id_producto] ?: 0
 
                         Surface(
                             shape = RoundedCornerShape(10.dp),
@@ -954,6 +1069,11 @@ fun CatalogModalSheet(
                                         if (currentQtyInCart > 0) {
                                             Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
                                                 Text("$currentQtyInCart en carrito")
+                                            }
+                                        }
+                                        if (otherQtyInCart > 0) {
+                                            Badge(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
+                                                Text("+$otherQtyInCart otros")
                                             }
                                         }
                                     }

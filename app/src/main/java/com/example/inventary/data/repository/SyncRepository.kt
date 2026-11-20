@@ -18,6 +18,7 @@ import com.example.inventary.data.entity.Venta
 import com.example.inventary.data.remote.dto.DetalleVentaDto
 import com.example.inventary.data.remote.dto.LoteDto
 import com.example.inventary.data.remote.dto.MovimientoDto
+import com.example.inventary.data.remote.dto.PosPresencePayload
 import com.example.inventary.data.remote.dto.ProductoDto
 import com.example.inventary.data.remote.dto.VentaDto
 import io.github.jan.supabase.SupabaseClient
@@ -27,10 +28,17 @@ import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
 import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.presenceDataFlow
 import io.github.jan.supabase.realtime.realtime
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 class SyncRepository(
     private val supabase: SupabaseClient,
@@ -44,6 +52,9 @@ class SyncRepository(
     private val sessionManager: SessionManager
 ) {
     private var activeRealtimeChannel: RealtimeChannel? = null
+    private var presenceChannel: RealtimeChannel? = null
+    private val _otherUsersPresence = MutableStateFlow<List<PosPresencePayload>>(emptyList())
+    val otherUsersPresence: StateFlow<List<PosPresencePayload>> = _otherUsersPresence.asStateFlow()
 
     /**
      * Descarga de Supabase el catálogo completo de productos, lotes, ventas,
@@ -374,10 +385,56 @@ class SyncRepository(
         }
     }
 
+    /**
+     * Publica el contenido actual del carrito del vendedor mediante Supabase Realtime Presence
+     * para alertar a otros cajeros/vendedores y prevenir la venta duplicada de existencias.
+     */
+    fun trackPosPresence(negocioUid: String, payload: PosPresencePayload, scope: CoroutineScope) {
+        scope.launch {
+            runCatching {
+                val channel = presenceChannel ?: supabase.realtime.channel("pos-presence-$negocioUid").also {
+                    presenceChannel = it
+                    val presenceFlow = it.presenceDataFlow<PosPresencePayload>()
+                    it.subscribe()
+                    scope.launch {
+                        presenceFlow.collect { list ->
+                            val currentUid = supabase.auth.currentUserOrNull()?.id
+                            _otherUsersPresence.value = list.filter { p -> p.userId != currentUid }
+                        }
+                    }
+                }
+
+                val json = buildJsonObject {
+                    put("userId", payload.userId)
+                    put("userName", payload.userName)
+                    put("items", buildJsonArray {
+                        for (item in payload.items) {
+                            add(buildJsonObject {
+                                put("productoId", item.productoId)
+                                put("cantidad", item.cantidad)
+                            })
+                        }
+                    })
+                }
+                channel.track(json)
+            }
+        }
+    }
+
+    suspend fun clearPosPresence() {
+        runCatching {
+            presenceChannel?.untrack()
+        }
+    }
+
     suspend fun unsubscribeRealtime() {
         activeRealtimeChannel?.let {
             runCatching { supabase.realtime.removeChannel(it) }
             activeRealtimeChannel = null
+        }
+        presenceChannel?.let {
+            runCatching { supabase.realtime.removeChannel(it) }
+            presenceChannel = null
         }
     }
 }

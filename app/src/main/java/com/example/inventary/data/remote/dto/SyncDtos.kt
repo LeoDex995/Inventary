@@ -69,3 +69,26 @@ data class MovimientoDto(
     val motivo: String,
     val fecha_movimiento: Long
 )
+
+@Serializable
+data class VentaRpcResponse(
+    val status: String,
+    val venta_id: String,
+    val total_venta: Double,
+    val costo_total: Double,
+    val cambio: Double? = null
+)
+
+@Serializable
+data class PosPresencePayload(
+    val userId: String,
+    val userName: String,
+    val items: List<CartPresenceItem>
+)
+
+@Serializable
+data class CartPresenceItem(
+    val productoId: Long,
+    val cantidad: Int
+)
+
