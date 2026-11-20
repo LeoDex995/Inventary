@@ -24,7 +24,8 @@ class InventoryRepository(
     private val loteDao: LoteDao,
     private val movimientoDao: MovimientoDao,
     private val usuarioDao: UsuarioDao,
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val syncRepository: SyncRepository
 ) {
     val loggedInUserId: Flow<Long?> = sessionManager.loggedInUserId
     val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
@@ -61,16 +62,24 @@ class InventoryRepository(
                 }
             }
 
+            val uuid = java.util.UUID.randomUUID().toString()
+            val now = System.currentTimeMillis()
             val producto = Producto(
+                supabase_id = uuid,
                 id_negocio = negocioId,
                 codigo_barras = cleanBarcode,
                 nombre = nombre.trim(),
                 categoria = categoria.trim(),
                 precio_venta = precioVenta,
                 ruta_imagen = null,
-                activo = true
+                activo = true,
+                updated_at = now,
+                sync_status = "PENDING_SYNC"
             )
-            productoDao.insertProducto(producto)
+            val generatedId = productoDao.insertProducto(producto)
+            val inserted = producto.copy(id_producto = generatedId)
+            runCatching { syncRepository.pushProducto(inserted) }
+            generatedId
         }
     }
 
@@ -93,20 +102,32 @@ class InventoryRepository(
                 }
             }
 
+            val now = System.currentTimeMillis()
             val updated = existing.copy(
                 codigo_barras = cleanBarcode,
                 nombre = nombre.trim(),
                 categoria = categoria.trim(),
                 precio_venta = precioVenta,
-                updated_at = System.currentTimeMillis()
+                updated_at = now,
+                sync_status = "PENDING_SYNC"
             )
             productoDao.updateProducto(updated)
+            runCatching { syncRepository.pushProducto(updated) }
         }
     }
 
     suspend fun deleteProducto(idProducto: Long): Result<Unit> {
         return runCatching {
-            productoDao.deactivateProducto(idProducto)
+            val existing = productoDao.getProductoById(idProducto)
+            if (existing != null) {
+                val deactivated = existing.copy(
+                    activo = false,
+                    updated_at = System.currentTimeMillis(),
+                    sync_status = "PENDING_SYNC"
+                )
+                productoDao.updateProducto(deactivated)
+                runCatching { syncRepository.pushProducto(deactivated) }
+            }
         }
     }
 
@@ -126,9 +147,11 @@ class InventoryRepository(
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
 
-            database.withTransaction {
+            val result = database.withTransaction {
                 val now = System.currentTimeMillis()
+                val loteUuid = java.util.UUID.randomUUID().toString()
                 val lote = Lote(
+                    supabase_id = loteUuid,
                     id_negocio = negocioId,
                     id_producto = idProducto,
                     cantidad_inicial = cantidad,
@@ -137,11 +160,13 @@ class InventoryRepository(
                     fecha_adquisicion = now,
                     fecha_vencimiento = fechaVencimiento,
                     motivo_ingreso = motivoIngreso.trim(),
-                    updated_at = now
+                    updated_at = now,
+                    sync_status = "PENDING_SYNC"
                 )
                 val loteId = loteDao.insertLote(lote)
 
                 val movimientoEntrada = Movimiento(
+                    supabase_id = java.util.UUID.randomUUID().toString(),
                     id_negocio = negocioId,
                     id_lote = loteId,
                     id_usuario = userId,
@@ -153,8 +178,10 @@ class InventoryRepository(
                 )
                 movimientoDao.insertMovimiento(movimientoEntrada)
 
-                loteId
+                Pair(loteId, lote.copy(id_lote = loteId))
             }
+            runCatching { syncRepository.pushLote(result.second) }
+            result.first
         }
     }
 
@@ -172,7 +199,7 @@ class InventoryRepository(
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
 
-            database.withTransaction {
+            val updatedLote = database.withTransaction {
                 val existing = loteDao.getLoteById(idLote)
                     ?: throw IllegalArgumentException("Lote no encontrado")
 
@@ -212,10 +239,13 @@ class InventoryRepository(
                     costo_unitario = costoUnitario,
                     fecha_vencimiento = fechaVencimiento,
                     motivo_ingreso = motivoAjuste.trim(),
-                    updated_at = now
+                    updated_at = now,
+                    sync_status = "PENDING_SYNC"
                 )
                 loteDao.updateLote(updated)
+                updated
             }
+            runCatching { syncRepository.pushLote(updatedLote) }
         }
     }
 

@@ -38,6 +38,12 @@ interface ProductoDao {
     @Query("SELECT * FROM productos WHERE id_negocio = :idNegocio AND activo = 1")
     fun getAllProductos(idNegocio: Long): Flow<List<Producto>>
 
+    @Query("SELECT * FROM productos WHERE id_negocio = :idNegocio AND sync_status = 'PENDING_SYNC'")
+    suspend fun getPendingSyncProductos(idNegocio: Long): List<Producto>
+
+    @Query("UPDATE productos SET sync_status = :status WHERE id_producto = :id")
+    suspend fun updateSyncStatus(id: Long, status: String): Int
+
     @Query("""
         SELECT p.*, COALESCE(SUM(l.cantidad_actual), 0) AS stockTotal 
         FROM productos p 

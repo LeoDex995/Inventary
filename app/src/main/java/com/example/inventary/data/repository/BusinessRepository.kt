@@ -44,7 +44,8 @@ data class NegocioRemote(
 class BusinessRepository(
     private val supabase: SupabaseClient,
     private val negocioDao: NegocioDao,
-    private val sessionManager: SessionManager
+    private val sessionManager: SessionManager,
+    private val syncRepository: SyncRepository
 ) {
     val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
     val activeNegocioUid: Flow<String?> = sessionManager.activeNegocioUid
@@ -205,6 +206,8 @@ class BusinessRepository(
                 codigo = rpcResult.codigo_invitacion
             )
 
+            runCatching { syncRepository.syncDownBusiness(rpcResult.id) }
+
             NegocioConRol(
                 id_negocio = negocioLocalId,
                 supabase_id = rpcResult.id,
@@ -225,6 +228,7 @@ class BusinessRepository(
             rol = negocio.rol,
             codigo = negocio.codigo_invitacion
         )
+        runCatching { syncRepository.syncDownBusiness(negocio.supabase_id) }
     }
 
     suspend fun deseleccionarNegocio() {

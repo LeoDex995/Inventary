@@ -32,6 +32,7 @@ import com.example.inventary.data.repository.AuthRepository
 import com.example.inventary.data.repository.BusinessRepository
 import com.example.inventary.data.repository.InventoryRepository
 import com.example.inventary.data.repository.SalesRepository
+import com.example.inventary.data.repository.SyncRepository
 import com.example.inventary.ui.auth.AuthViewModel
 import com.example.inventary.ui.auth.AuthViewModelFactory
 import com.example.inventary.ui.auth.LoginScreen
@@ -65,10 +66,23 @@ class MainActivity : ComponentActivity() {
         )
         val authFactory = AuthViewModelFactory(authRepository)
 
+        val syncRepository = SyncRepository(
+            supabase = SupabaseModule.client,
+            database = database,
+            negocioDao = database.negocioDao(),
+            productoDao = database.productoDao(),
+            loteDao = database.loteDao(),
+            ventaDao = database.ventaDao(),
+            movimientoDao = database.movimientoDao(),
+            usuarioDao = database.usuarioDao(),
+            sessionManager = sessionManager
+        )
+
         val businessRepository = BusinessRepository(
             supabase = SupabaseModule.client,
             negocioDao = database.negocioDao(),
-            sessionManager = sessionManager
+            sessionManager = sessionManager,
+            syncRepository = syncRepository
         )
         val businessFactory = BusinessViewModelFactory(businessRepository, sessionManager)
 
@@ -78,7 +92,8 @@ class MainActivity : ComponentActivity() {
             loteDao = database.loteDao(),
             movimientoDao = database.movimientoDao(),
             usuarioDao = database.usuarioDao(),
-            sessionManager = sessionManager
+            sessionManager = sessionManager,
+            syncRepository = syncRepository
         )
         val salesRepository = SalesRepository(
             database = database,
@@ -101,6 +116,7 @@ class MainActivity : ComponentActivity() {
                 val navController = rememberNavController()
                 val loggedInUserId by sessionManager.loggedInUserId.collectAsState(initial = -1L)
                 val activeNegocioId by sessionManager.activeNegocioId.collectAsState(initial = -1L)
+                val activeNegocioUid by sessionManager.activeNegocioUid.collectAsState(initial = null)
                 var initialStartDestination by rememberSaveable { mutableStateOf<String?>(null) }
 
                 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
@@ -127,6 +143,22 @@ class MainActivity : ComponentActivity() {
                         if (activeNegocioId == -1L) return@LaunchedEffect
 
                         initialStartDestination = if (activeNegocioId == null) "business_onboarding" else "home"
+                    }
+                }
+
+                LaunchedEffect(activeNegocioUid) {
+                    val uid = activeNegocioUid
+                    if (!uid.isNullOrBlank()) {
+                        scope.launch {
+                            syncRepository.syncDownBusiness(uid)
+                            syncRepository.startRealtimeSubscription(uid, scope)
+                            val currentNegId = sessionManager.activeNegocioId.first()
+                            if (currentNegId != null) {
+                                syncRepository.pushPendingChanges(currentNegId)
+                            }
+                        }
+                    } else {
+                        syncRepository.unsubscribeRealtime()
                     }
                 }
 

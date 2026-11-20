@@ -11,6 +11,12 @@ interface MovimientoDao {
     @Insert
     suspend fun insertMovimiento(movimiento: Movimiento): Long
 
+    @androidx.room.Update
+    suspend fun updateMovimiento(movimiento: Movimiento): Int
+
+    @Query("SELECT * FROM movimientos WHERE supabase_id = :supabaseId LIMIT 1")
+    suspend fun getMovimientoBySupabaseId(supabaseId: String): Movimiento?
+
     @Query("SELECT * FROM movimientos ORDER BY fecha_movimiento DESC")
     suspend fun getAllMovimientos(): List<Movimiento>
 

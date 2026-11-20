@@ -45,8 +45,20 @@ interface VentaDao {
     @Insert
     suspend fun insertVenta(venta: Venta): Long
 
+    @androidx.room.Update
+    suspend fun updateVenta(venta: Venta): Int
+
     @Insert
     suspend fun insertDetalles(detalles: List<DetalleVenta>): List<Long>
+
+    @Insert
+    suspend fun insertDetalle(detalle: DetalleVenta): Long
+
+    @androidx.room.Update
+    suspend fun updateDetalle(detalle: DetalleVenta): Int
+
+    @Query("SELECT * FROM detalles_venta WHERE supabase_id = :supabaseId LIMIT 1")
+    suspend fun getDetalleBySupabaseId(supabaseId: String): DetalleVenta?
 
     @Query("SELECT * FROM ventas WHERE id_negocio = :idNegocio ORDER BY fecha_venta DESC")
     fun getVentasPorNegocio(idNegocio: Long): Flow<List<Venta>>

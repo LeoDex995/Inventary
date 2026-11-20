@@ -1,0 +1,383 @@
+package com.example.inventary.data.repository
+
+import androidx.room.withTransaction
+import com.example.inventary.data.InventaryDatabase
+import com.example.inventary.data.SessionManager
+import com.example.inventary.data.dao.LoteDao
+import com.example.inventary.data.dao.MovimientoDao
+import com.example.inventary.data.dao.NegocioDao
+import com.example.inventary.data.dao.ProductoDao
+import com.example.inventary.data.dao.UsuarioDao
+import com.example.inventary.data.dao.VentaDao
+import com.example.inventary.data.entity.DetalleVenta
+import com.example.inventary.data.entity.Lote
+import com.example.inventary.data.entity.Movimiento
+import com.example.inventary.data.entity.Producto
+import com.example.inventary.data.entity.TipoMovimiento
+import com.example.inventary.data.entity.Venta
+import com.example.inventary.data.remote.dto.DetalleVentaDto
+import com.example.inventary.data.remote.dto.LoteDto
+import com.example.inventary.data.remote.dto.MovimientoDto
+import com.example.inventary.data.remote.dto.ProductoDto
+import com.example.inventary.data.remote.dto.VentaDto
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.realtime.PostgresAction
+import io.github.jan.supabase.realtime.RealtimeChannel
+import io.github.jan.supabase.realtime.channel
+import io.github.jan.supabase.realtime.postgresChangeFlow
+import io.github.jan.supabase.realtime.realtime
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+class SyncRepository(
+    private val supabase: SupabaseClient,
+    private val database: InventaryDatabase,
+    private val negocioDao: NegocioDao,
+    private val productoDao: ProductoDao,
+    private val loteDao: LoteDao,
+    private val ventaDao: VentaDao,
+    private val movimientoDao: MovimientoDao,
+    private val usuarioDao: UsuarioDao,
+    private val sessionManager: SessionManager
+) {
+    private var activeRealtimeChannel: RealtimeChannel? = null
+
+    /**
+     * Descarga de Supabase el catálogo completo de productos, lotes, ventas,
+     * detalles y movimientos asociados al negocio seleccionado y los actualiza en Room.
+     */
+    suspend fun syncDownBusiness(negocioUid: String): Result<Unit> = runCatching {
+        val localNegocio = negocioDao.getNegocioBySupabaseId(negocioUid)
+            ?: throw IllegalStateException("Negocio local no encontrado para UID: $negocioUid")
+        val localNegocioId = localNegocio.id_negocio
+        val activeUserId = sessionManager.loggedInUserId.first() ?: 1L
+
+        // 1. Sincronizar Productos
+        val remoteProductos = supabase.postgrest["productos"].select {
+            filter {
+                eq("negocio_id", negocioUid)
+            }
+        }.decodeList<ProductoDto>()
+
+        database.withTransaction {
+            for (dto in remoteProductos) {
+                val existing = productoDao.getProductoBySupabaseId(dto.id)
+                if (existing != null) {
+                    productoDao.updateProducto(
+                        existing.copy(
+                            codigo_barras = dto.codigo_barras,
+                            nombre = dto.nombre,
+                            categoria = dto.categoria,
+                            precio_venta = dto.precio_venta,
+                            imagen_url = dto.imagen_url,
+                            activo = dto.activo,
+                            updated_at = System.currentTimeMillis(),
+                            sync_status = "SYNCED"
+                        )
+                    )
+                } else {
+                    productoDao.insertProducto(
+                        Producto(
+                            supabase_id = dto.id,
+                            id_negocio = localNegocioId,
+                            codigo_barras = dto.codigo_barras,
+                            nombre = dto.nombre,
+                            categoria = dto.categoria,
+                            precio_venta = dto.precio_venta,
+                            imagen_url = dto.imagen_url,
+                            activo = dto.activo,
+                            updated_at = System.currentTimeMillis(),
+                            sync_status = "SYNCED"
+                        )
+                    )
+                }
+            }
+        }
+
+        // 2. Sincronizar Lotes
+        val remoteLotes = supabase.postgrest["lotes"].select {
+            filter {
+                eq("negocio_id", negocioUid)
+            }
+        }.decodeList<LoteDto>()
+
+        database.withTransaction {
+            for (dto in remoteLotes) {
+                val localProd = productoDao.getProductoBySupabaseId(dto.producto_id) ?: continue
+                val existing = loteDao.getLoteBySupabaseId(dto.id)
+                if (existing != null) {
+                    loteDao.updateLote(
+                        existing.copy(
+                            id_producto = localProd.id_producto,
+                            cantidad_inicial = dto.cantidad_inicial,
+                            cantidad_actual = dto.cantidad_actual,
+                            costo_unitario = dto.costo_unitario,
+                            fecha_adquisicion = dto.fecha_adquisicion,
+                            fecha_vencimiento = dto.fecha_vencimiento,
+                            motivo_ingreso = dto.motivo_ingreso,
+                            updated_at = System.currentTimeMillis(),
+                            sync_status = "SYNCED"
+                        )
+                    )
+                } else {
+                    loteDao.insertLote(
+                        Lote(
+                            supabase_id = dto.id,
+                            id_negocio = localNegocioId,
+                            id_producto = localProd.id_producto,
+                            cantidad_inicial = dto.cantidad_inicial,
+                            cantidad_actual = dto.cantidad_actual,
+                            costo_unitario = dto.costo_unitario,
+                            fecha_adquisicion = dto.fecha_adquisicion,
+                            fecha_vencimiento = dto.fecha_vencimiento,
+                            motivo_ingreso = dto.motivo_ingreso,
+                            updated_at = System.currentTimeMillis(),
+                            sync_status = "SYNCED"
+                        )
+                    )
+                }
+            }
+        }
+
+        // 3. Sincronizar Ventas
+        val remoteVentas = supabase.postgrest["ventas"].select {
+            filter {
+                eq("negocio_id", negocioUid)
+            }
+        }.decodeList<VentaDto>()
+
+        database.withTransaction {
+            for (dto in remoteVentas) {
+                val existing = ventaDao.getVentaBySupabaseId(dto.id)
+                val localUser = usuarioDao.getUsuarioBySupabaseUid(dto.usuario_id)
+                val userId = localUser?.id_usuario ?: activeUserId
+
+                if (existing != null) {
+                    ventaDao.updateVenta(
+                        existing.copy(
+                            total_venta = dto.total_venta,
+                            costo_total = dto.costo_total,
+                            metodo_pago = dto.metodo_pago,
+                            monto_recibido = dto.monto_recibido,
+                            cambio = dto.cambio,
+                            notas = dto.notas,
+                            updated_at = System.currentTimeMillis(),
+                            sync_status = "SYNCED"
+                        )
+                    )
+                } else {
+                    ventaDao.insertVenta(
+                        Venta(
+                            supabase_id = dto.id,
+                            id_negocio = localNegocioId,
+                            id_usuario = userId,
+                            fecha_venta = dto.fecha_venta,
+                            total_venta = dto.total_venta,
+                            costo_total = dto.costo_total,
+                            metodo_pago = dto.metodo_pago,
+                            monto_recibido = dto.monto_recibido,
+                            cambio = dto.cambio,
+                            notas = dto.notas,
+                            updated_at = System.currentTimeMillis(),
+                            sync_status = "SYNCED"
+                        )
+                    )
+                }
+            }
+        }
+
+        // 4. Sincronizar Detalles de Venta
+        val remoteDetalles = supabase.postgrest["detalles_venta"].select {
+            filter {
+                eq("negocio_id", negocioUid)
+            }
+        }.decodeList<DetalleVentaDto>()
+
+        database.withTransaction {
+            for (dto in remoteDetalles) {
+                val localVenta = ventaDao.getVentaBySupabaseId(dto.venta_id) ?: continue
+                val localProd = productoDao.getProductoBySupabaseId(dto.producto_id) ?: continue
+                val localLote = dto.lote_id?.let { loteDao.getLoteBySupabaseId(it) }
+
+                val existing = ventaDao.getDetalleBySupabaseId(dto.id)
+                if (existing != null) {
+                    ventaDao.updateDetalle(
+                        existing.copy(
+                            id_venta = localVenta.id_venta,
+                            id_producto = localProd.id_producto,
+                            id_lote = localLote?.id_lote,
+                            cantidad = dto.cantidad,
+                            precio_unitario = dto.precio_unitario,
+                            costo_unitario = dto.costo_unitario,
+                            subtotal = dto.subtotal
+                        )
+                    )
+                } else {
+                    ventaDao.insertDetalle(
+                        DetalleVenta(
+                            supabase_id = dto.id,
+                            id_venta = localVenta.id_venta,
+                            id_producto = localProd.id_producto,
+                            id_lote = localLote?.id_lote,
+                            cantidad = dto.cantidad,
+                            precio_unitario = dto.precio_unitario,
+                            costo_unitario = dto.costo_unitario,
+                            subtotal = dto.subtotal
+                        )
+                    )
+                }
+            }
+        }
+
+        // 5. Sincronizar Movimientos
+        val remoteMovimientos = supabase.postgrest["movimientos"].select {
+            filter {
+                eq("negocio_id", negocioUid)
+            }
+        }.decodeList<MovimientoDto>()
+
+        database.withTransaction {
+            for (dto in remoteMovimientos) {
+                val localLote = dto.lote_id?.let { loteDao.getLoteBySupabaseId(it) }
+                val localUser = usuarioDao.getUsuarioBySupabaseUid(dto.usuario_id)
+                val userId = localUser?.id_usuario ?: activeUserId
+
+                val existing = movimientoDao.getMovimientoBySupabaseId(dto.id)
+                val tipo = runCatching { TipoMovimiento.valueOf(dto.tipo_movimiento) }.getOrDefault(TipoMovimiento.ENTRADA)
+
+                if (existing != null) {
+                    movimientoDao.updateMovimiento(
+                        existing.copy(
+                            id_lote = localLote?.id_lote,
+                            id_usuario = userId,
+                            tipo_movimiento = tipo,
+                            cantidad = dto.cantidad,
+                            precio_venta_total = dto.precio_venta_total,
+                            motivo = dto.motivo,
+                            fecha_movimiento = dto.fecha_movimiento,
+                            updated_at = System.currentTimeMillis(),
+                            sync_status = "SYNCED"
+                        )
+                    )
+                } else {
+                    movimientoDao.insertMovimiento(
+                        Movimiento(
+                            supabase_id = dto.id,
+                            id_negocio = localNegocioId,
+                            id_lote = localLote?.id_lote,
+                            id_usuario = userId,
+                            tipo_movimiento = tipo,
+                            cantidad = dto.cantidad,
+                            precio_venta_total = dto.precio_venta_total,
+                            motivo = dto.motivo,
+                            fecha_movimiento = dto.fecha_movimiento,
+                            updated_at = System.currentTimeMillis(),
+                            sync_status = "SYNCED"
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Sube un producto a Supabase PostgREST y actualiza el estado de sincronización en Room.
+     */
+    suspend fun pushProducto(producto: Producto): Result<Unit> = runCatching {
+        val negocio = negocioDao.getNegocioById(producto.id_negocio)
+            ?: throw IllegalStateException("Negocio local no encontrado")
+        val userUid = supabase.auth.currentUserOrNull()?.id
+
+        val dto = ProductoDto(
+            id = producto.supabase_id,
+            negocio_id = negocio.supabase_id,
+            codigo_barras = producto.codigo_barras,
+            nombre = producto.nombre,
+            categoria = producto.categoria,
+            precio_venta = producto.precio_venta,
+            imagen_url = producto.imagen_url,
+            activo = producto.activo,
+            creado_por = userUid
+        )
+
+        supabase.postgrest["productos"].upsert(dto)
+        productoDao.updateSyncStatus(producto.id_producto, "SYNCED")
+    }
+
+    /**
+     * Sube un lote a Supabase PostgREST y actualiza el estado de sincronización en Room.
+     */
+    suspend fun pushLote(lote: Lote): Result<Unit> = runCatching {
+        val negocio = negocioDao.getNegocioById(lote.id_negocio)
+            ?: throw IllegalStateException("Negocio local no encontrado")
+        val prod = productoDao.getProductoById(lote.id_producto)
+            ?: throw IllegalStateException("Producto local no encontrado para el lote")
+        val userUid = supabase.auth.currentUserOrNull()?.id
+
+        val dto = LoteDto(
+            id = lote.supabase_id,
+            negocio_id = negocio.supabase_id,
+            producto_id = prod.supabase_id,
+            cantidad_inicial = lote.cantidad_inicial,
+            cantidad_actual = lote.cantidad_actual,
+            costo_unitario = lote.costo_unitario,
+            fecha_adquisicion = lote.fecha_adquisicion,
+            fecha_vencimiento = lote.fecha_vencimiento,
+            motivo_ingreso = lote.motivo_ingreso,
+            creado_por = userUid
+        )
+
+        supabase.postgrest["lotes"].upsert(dto)
+        loteDao.updateSyncStatus(lote.id_lote, "SYNCED")
+    }
+
+    /**
+     * Sube a Supabase todos los cambios locales pendientes de sincronización.
+     */
+    suspend fun pushPendingChanges(negocioId: Long): Result<Unit> = runCatching {
+        val pendingProductos = productoDao.getPendingSyncProductos(negocioId)
+        for (prod in pendingProductos) {
+            pushProducto(prod)
+        }
+
+        val pendingLotes = loteDao.getPendingSyncLotes(negocioId)
+        for (lote in pendingLotes) {
+            pushLote(lote)
+        }
+    }
+
+    /**
+     * Suscribe la aplicación a Supabase Realtime para recibir cambios en tiempo real
+     * de los productos y lotes del negocio activo.
+     */
+    fun startRealtimeSubscription(negocioUid: String, scope: CoroutineScope) {
+        scope.launch {
+            runCatching {
+                activeRealtimeChannel?.let {
+                    runCatching { supabase.realtime.removeChannel(it) }
+                }
+
+                val channel = supabase.realtime.channel("negocio-changes-$negocioUid")
+                activeRealtimeChannel = channel
+
+                val changesFlow = channel.postgresChangeFlow<PostgresAction>(schema = "public")
+                channel.subscribe()
+
+                changesFlow.collect {
+                    // Refrescar datos en segundo plano cuando otro miembro modifica o agrega registros
+                    syncDownBusiness(negocioUid)
+                }
+            }
+        }
+    }
+
+    suspend fun unsubscribeRealtime() {
+        activeRealtimeChannel?.let {
+            runCatching { supabase.realtime.removeChannel(it) }
+            activeRealtimeChannel = null
+        }
+    }
+}
