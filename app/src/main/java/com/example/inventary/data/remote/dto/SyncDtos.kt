@@ -88,7 +88,7 @@ data class PosPresencePayload(
 
 @Serializable
 data class CartPresenceItem(
-    val productoId: Long,
+    val productoSupabaseId: String,
     val cantidad: Int
 )
 

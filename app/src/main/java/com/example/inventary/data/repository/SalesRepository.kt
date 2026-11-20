@@ -43,6 +43,7 @@ class SalesRepository(
     private val syncRepository: SyncRepository
 ) {
     val loggedInUserId: Flow<Long?> = sessionManager.loggedInUserId
+    val loggedInSupabaseUid: Flow<String?> = sessionManager.loggedInSupabaseUid
     val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
     val activeNegocioUid: Flow<String?> = sessionManager.activeNegocioUid
 
@@ -98,7 +99,7 @@ class SalesRepository(
                                 add(buildJsonObject {
                                     put("producto_id", prodUid)
                                     put("cantidad", item.cantidad)
-                                    put("precio_unitario", item.producto.precio_venta)
+                                    put("precio_unitario", item.precioUnitario)
                                 })
                             }
                         }
@@ -123,7 +124,7 @@ class SalesRepository(
                         ReceiptItem(
                             productoNombre = item.producto.nombre,
                             cantidad = item.cantidad,
-                            precioUnitario = item.producto.precio_venta,
+                            precioUnitario = item.precioUnitario,
                             subtotal = item.subtotal
                         )
                     }
@@ -210,7 +211,7 @@ class SalesRepository(
 
                     val unidadesADescontar = minOf(restantePorDescontar, lote.cantidad_actual)
                     val nuevoStockLote = lote.cantidad_actual - unidadesADescontar
-                    val subtotalLote = unidadesADescontar * item.producto.precio_venta
+                    val subtotalLote = unidadesADescontar * item.precioUnitario
 
                     loteDao.updateLote(lote.copy(cantidad_actual = nuevoStockLote, sync_status = "PENDING_SYNC"))
 
@@ -221,7 +222,7 @@ class SalesRepository(
                             id_producto = item.producto.id_producto,
                             id_lote = lote.id_lote,
                             cantidad = unidadesADescontar,
-                            precio_unitario = item.producto.precio_venta,
+                            precio_unitario = item.precioUnitario,
                             costo_unitario = lote.costo_unitario,
                             subtotal = subtotalLote
                         )
@@ -251,7 +252,7 @@ class SalesRepository(
                     ReceiptItem(
                         productoNombre = item.producto.nombre,
                         cantidad = item.cantidad,
-                        precioUnitario = item.producto.precio_venta,
+                        precioUnitario = item.precioUnitario,
                         subtotal = subtotalProducto
                     )
                 )

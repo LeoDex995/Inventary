@@ -10,8 +10,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
@@ -158,12 +160,12 @@ class MainActivity : ComponentActivity() {
                     val uid = activeNegocioUid
                     if (!uid.isNullOrBlank()) {
                         scope.launch {
-                            syncRepository.syncDownBusiness(uid)
-                            syncRepository.startRealtimeSubscription(uid, scope)
                             val currentNegId = sessionManager.activeNegocioId.first()
                             if (currentNegId != null) {
                                 syncRepository.pushPendingChanges(currentNegId)
                             }
+                            syncRepository.syncDownBusiness(uid)
+                            syncRepository.startRealtimeSubscription(uid, scope)
                         }
                     } else {
                         syncRepository.unsubscribeRealtime()
@@ -375,7 +377,7 @@ class MainActivity : ComponentActivity() {
                                     )
                                     NavigationDrawerItem(
                                         icon = { Icon(Icons.Filled.BarChart, contentDescription = null) },
-                                        label = { Text("Estadísticas del Mes") },
+                                        label = { Text("Reportes de Ventas") },
                                         selected = currentRoute == "statistics",
                                         onClick = {
                                             scope.launch { drawerState.close() }
@@ -843,6 +845,7 @@ fun BusinessTeamDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState())
                     ) {
                         miembros.forEach { m ->
                             Row(

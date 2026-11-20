@@ -159,12 +159,12 @@ class SalesViewModel(
         list.any { it.isOverStock }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
-    // Capa 3: Monitoreo en tiempo real de productos reservados en carritos de otros vendedores
-    val otherSellersCartItems: StateFlow<Map<Long, Int>> = syncRepository.otherUsersPresence.map { presenceList ->
-        val map = mutableMapOf<Long, Int>()
+    // Capa 3: Monitoreo en tiempo real de productos reservados en carritos de otros vendedores (CON-02)
+    val otherSellersCartItems: StateFlow<Map<String, Int>> = syncRepository.otherUsersPresence.map { presenceList ->
+        val map = mutableMapOf<String, Int>()
         for (p in presenceList) {
             for (item in p.items) {
-                map[item.productoId] = (map[item.productoId] ?: 0) + item.cantidad
+                map[item.productoSupabaseId] = (map[item.productoSupabaseId] ?: 0) + item.cantidad
             }
         }
         map
@@ -173,11 +173,16 @@ class SalesViewModel(
     private fun broadcastCartPresence() {
         viewModelScope.launch {
             val activeUid = salesRepository.activeNegocioUid.first() ?: return@launch
-            val currentUid = salesRepository.loggedInUserId.first()?.toString() ?: "cajero"
+            val currentUid = salesRepository.loggedInSupabaseUid.first() ?: return@launch
             val payload = PosPresencePayload(
                 userId = currentUid,
                 userName = "Cajero",
-                items = _cartItems.value.map { CartPresenceItem(productoId = it.producto.id_producto, cantidad = it.cantidad) }
+                items = _cartItems.value.map {
+                    CartPresenceItem(
+                        productoSupabaseId = it.producto.supabase_id,
+                        cantidad = it.cantidad
+                    )
+                }
             )
             syncRepository.trackPosPresence(activeUid, payload, viewModelScope)
         }

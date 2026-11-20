@@ -363,7 +363,7 @@ fun SalesScreen(
                         items(validatedCartItems, key = { it.cartItem.producto.id_producto }) { validatedItem ->
                             CartItemCard(
                                 validatedItem = validatedItem,
-                                otherSellersCount = otherSellersCartItems[validatedItem.cartItem.producto.id_producto] ?: 0,
+                                otherSellersCount = otherSellersCartItems[validatedItem.cartItem.producto.supabase_id] ?: 0,
                                 currencyFormat = currencyFormat,
                                 onIncrement = {
                                     salesViewModel.updateQuantity(
@@ -943,7 +943,7 @@ fun SaleHistoryCard(
 fun CatalogModalSheet(
     products: List<ProductoConStock>,
     cartItems: List<CartItem>,
-    otherSellersItems: Map<Long, Int> = emptyMap(),
+    otherSellersItems: Map<String, Int> = emptyMap(),
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
     currencyFormat: NumberFormat,
@@ -1028,7 +1028,7 @@ fun CatalogModalSheet(
                         val inCart = cartItems.find { it.producto.id_producto == item.producto.id_producto }
                         val currentQtyInCart = inCart?.cantidad ?: 0
                         val isFullyInCart = currentQtyInCart >= item.stockTotal
-                        val otherQtyInCart = otherSellersItems[item.producto.id_producto] ?: 0
+                        val otherQtyInCart = otherSellersItems[item.producto.supabase_id] ?: 0
 
                         Surface(
                             shape = RoundedCornerShape(10.dp),

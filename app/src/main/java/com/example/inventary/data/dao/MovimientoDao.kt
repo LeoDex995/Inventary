@@ -22,4 +22,10 @@ interface MovimientoDao {
 
     @Query("SELECT * FROM movimientos WHERE id_negocio = :idNegocio ORDER BY fecha_movimiento DESC")
     fun getMovimientosPorNegocio(idNegocio: Long): Flow<List<Movimiento>>
+
+    @Query("SELECT * FROM movimientos WHERE id_negocio = :idNegocio AND sync_status = 'PENDING_SYNC'")
+    suspend fun getPendingSyncMovimientos(idNegocio: Long): List<Movimiento>
+
+    @Query("UPDATE movimientos SET sync_status = :status WHERE id_movimiento = :id")
+    suspend fun updateSyncStatus(id: Long, status: String): Int
 }

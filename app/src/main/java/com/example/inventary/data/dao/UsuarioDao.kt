@@ -17,6 +17,9 @@ interface UsuarioDao {
     suspend fun getUsuarioByNombre(nombreUsuario: String): Usuario?
 
     @Query("SELECT * FROM usuarios WHERE id_usuario = :id LIMIT 1")
+    suspend fun getUsuarioById(id: Long): Usuario?
+
+    @Query("SELECT * FROM usuarios WHERE id_usuario = :id LIMIT 1")
     fun getUsuarioByIdFlow(id: Long): kotlinx.coroutines.flow.Flow<Usuario?>
 
     @Query("SELECT * FROM usuarios WHERE supabase_uid = :supabaseUid LIMIT 1")

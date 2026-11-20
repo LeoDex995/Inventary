@@ -189,8 +189,8 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
                 id_producto, supabase_id, id_negocio, codigo_barras, nombre, categoria,
                 precio_venta, ruta_imagen, imagen_url, activo, updated_at, sync_status
             )
-            SELECT id_producto, '', id_usuario, codigo_barras, nombre, categoria,
-                   precio_venta, ruta_imagen, NULL, activo, $now, 'SYNCED'
+            SELECT id_producto, 'mig-prod-' || id_producto, id_usuario, codigo_barras, nombre, categoria,
+                   precio_venta, ruta_imagen, NULL, activo, $now, 'PENDING_SYNC'
             FROM productos
         """.trimIndent())
         db.execSQL("DROP TABLE productos")
@@ -223,8 +223,8 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
                 id_lote, supabase_id, id_negocio, id_producto, cantidad_inicial, cantidad_actual,
                 costo_unitario, fecha_adquisicion, fecha_vencimiento, motivo_ingreso, updated_at, sync_status
             )
-            SELECT l.id_lote, '', p.id_negocio, l.id_producto, l.cantidad_inicial, l.cantidad_actual,
-                   l.costo_unitario, l.fecha_adquisicion, l.fecha_vencimiento, l.motivo_ingreso, $now, 'SYNCED'
+            SELECT l.id_lote, 'mig-lote-' || l.id_lote, p.id_negocio, l.id_producto, l.cantidad_inicial, l.cantidad_actual,
+                   l.costo_unitario, l.fecha_adquisicion, l.fecha_vencimiento, l.motivo_ingreso, $now, 'PENDING_SYNC'
             FROM lotes l
             INNER JOIN productos p ON l.id_producto = p.id_producto
         """.trimIndent())
@@ -259,8 +259,8 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
                 id_venta, supabase_id, id_negocio, id_usuario, fecha_venta, total_venta,
                 costo_total, metodo_pago, monto_recibido, cambio, notas, updated_at, sync_status
             )
-            SELECT id_venta, '', id_usuario, id_usuario, fecha_venta, total_venta,
-                   costo_total, metodo_pago, monto_recibido, cambio, notas, $now, 'SYNCED'
+            SELECT id_venta, 'mig-venta-' || id_venta, id_usuario, id_usuario, fecha_venta, total_venta,
+                   costo_total, metodo_pago, monto_recibido, cambio, notas, $now, 'PENDING_SYNC'
             FROM ventas
         """.trimIndent())
         db.execSQL("DROP TABLE ventas")
@@ -292,7 +292,7 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
                 id_detalle, supabase_id, id_venta, id_producto, id_lote,
                 cantidad, precio_unitario, costo_unitario, subtotal
             )
-            SELECT id_detalle, '', id_venta, id_producto, id_lote,
+            SELECT id_detalle, 'mig-det-' || id_detalle, id_venta, id_producto, id_lote,
                    cantidad, precio_unitario, costo_unitario, subtotal
             FROM detalles_venta
         """.trimIndent())
@@ -328,8 +328,8 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
                 id_movimiento, supabase_id, id_negocio, id_lote, id_usuario, tipo_movimiento,
                 cantidad, precio_venta_total, motivo, fecha_movimiento, updated_at, sync_status
             )
-            SELECT id_movimiento, '', id_usuario, id_lote, id_usuario, tipo_movimiento,
-                   cantidad, precio_venta_total, motivo, fecha_movimiento, $now, 'SYNCED'
+            SELECT id_movimiento, 'mig-mov-' || id_movimiento, id_usuario, id_lote, id_usuario, tipo_movimiento,
+                   cantidad, precio_venta_total, motivo, fecha_movimiento, $now, 'PENDING_SYNC'
             FROM movimientos
         """.trimIndent())
         db.execSQL("DROP TABLE movimientos")

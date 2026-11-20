@@ -71,13 +71,9 @@ class BusinessViewModel(
 
     fun refreshBusinesses() {
         viewModelScope.launch {
-            val userId = sessionManager.loggedInUserId.filterNotNull()
-            launch {
-                sessionManager.loggedInUserId.collect { uid ->
-                    if (uid != null) {
-                        repository.syncRemoteBusinesses(uid)
-                    }
-                }
+            val uid = sessionManager.loggedInUserId.first()
+            if (uid != null) {
+                repository.syncRemoteBusinesses(uid)
             }
         }
     }

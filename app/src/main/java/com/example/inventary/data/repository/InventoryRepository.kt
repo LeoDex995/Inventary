@@ -174,13 +174,18 @@ class InventoryRepository(
                     cantidad = cantidad,
                     precio_venta_total = null,
                     motivo = "Ingreso inicial de lote ($motivoIngreso)",
-                    fecha_movimiento = now
+                    fecha_movimiento = now,
+                    updated_at = now,
+                    sync_status = "PENDING_SYNC"
                 )
-                movimientoDao.insertMovimiento(movimientoEntrada)
+                val movId = movimientoDao.insertMovimiento(movimientoEntrada)
 
-                Pair(loteId, lote.copy(id_lote = loteId))
+                Triple(loteId, lote.copy(id_lote = loteId), movimientoEntrada.copy(id_movimiento = movId))
             }
-            runCatching { syncRepository.pushLote(result.second) }
+            runCatching {
+                syncRepository.pushLote(result.second)
+                syncRepository.pushMovimiento(result.third)
+            }
             result.first
         }
     }
@@ -199,39 +204,46 @@ class InventoryRepository(
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
 
-            val updatedLote = database.withTransaction {
+            val result = database.withTransaction {
                 val existing = loteDao.getLoteById(idLote)
                     ?: throw IllegalArgumentException("Lote no encontrado")
 
                 val diff = cantidadActual - existing.cantidad_actual
                 val now = System.currentTimeMillis()
+                var mov: Movimiento? = null
 
                 if (diff > 0) {
-                    movimientoDao.insertMovimiento(
-                        Movimiento(
-                            id_negocio = existing.id_negocio,
-                            id_lote = idLote,
-                            id_usuario = userId,
-                            tipo_movimiento = TipoMovimiento.ENTRADA,
-                            cantidad = diff,
-                            precio_venta_total = null,
-                            motivo = "Ajuste de inventario (aumento): $motivoAjuste",
-                            fecha_movimiento = now
-                        )
+                    val m = Movimiento(
+                        supabase_id = java.util.UUID.randomUUID().toString(),
+                        id_negocio = existing.id_negocio,
+                        id_lote = idLote,
+                        id_usuario = userId,
+                        tipo_movimiento = TipoMovimiento.ENTRADA,
+                        cantidad = diff,
+                        precio_venta_total = null,
+                        motivo = "Ajuste de inventario (aumento): $motivoAjuste",
+                        fecha_movimiento = now,
+                        updated_at = now,
+                        sync_status = "PENDING_SYNC"
                     )
+                    val movId = movimientoDao.insertMovimiento(m)
+                    mov = m.copy(id_movimiento = movId)
                 } else if (diff < 0) {
-                    movimientoDao.insertMovimiento(
-                        Movimiento(
-                            id_negocio = existing.id_negocio,
-                            id_lote = idLote,
-                            id_usuario = userId,
-                            tipo_movimiento = TipoMovimiento.SALIDA,
-                            cantidad = abs(diff),
-                            precio_venta_total = null,
-                            motivo = "Ajuste de inventario (reducción): $motivoAjuste",
-                            fecha_movimiento = now
-                        )
+                    val m = Movimiento(
+                        supabase_id = java.util.UUID.randomUUID().toString(),
+                        id_negocio = existing.id_negocio,
+                        id_lote = idLote,
+                        id_usuario = userId,
+                        tipo_movimiento = TipoMovimiento.SALIDA,
+                        cantidad = abs(diff),
+                        precio_venta_total = null,
+                        motivo = "Ajuste de inventario (reducción): $motivoAjuste",
+                        fecha_movimiento = now,
+                        updated_at = now,
+                        sync_status = "PENDING_SYNC"
                     )
+                    val movId = movimientoDao.insertMovimiento(m)
+                    mov = m.copy(id_movimiento = movId)
                 }
 
                 val updated = existing.copy(
@@ -243,9 +255,12 @@ class InventoryRepository(
                     sync_status = "PENDING_SYNC"
                 )
                 loteDao.updateLote(updated)
-                updated
+                Pair(updated, mov)
             }
-            runCatching { syncRepository.pushLote(updatedLote) }
+            runCatching {
+                syncRepository.pushLote(result.first)
+                result.second?.let { syncRepository.pushMovimiento(it) }
+            }
         }
     }
 
@@ -257,23 +272,33 @@ class InventoryRepository(
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
 
-            database.withTransaction {
+            val result = database.withTransaction {
                 val existing = loteDao.getLoteById(idLote)
+                var mov: Movimiento? = null
                 if (existing != null && existing.cantidad_actual > 0) {
-                    movimientoDao.insertMovimiento(
-                        Movimiento(
-                            id_negocio = existing.id_negocio,
-                            id_lote = idLote,
-                            id_usuario = userId,
-                            tipo_movimiento = TipoMovimiento.SALIDA,
-                            cantidad = existing.cantidad_actual,
-                            precio_venta_total = null,
-                            motivo = "Baja total de existencias por eliminación de lote #$idLote",
-                            fecha_movimiento = System.currentTimeMillis()
-                        )
+                    val now = System.currentTimeMillis()
+                    val m = Movimiento(
+                        supabase_id = java.util.UUID.randomUUID().toString(),
+                        id_negocio = existing.id_negocio,
+                        id_lote = idLote,
+                        id_usuario = userId,
+                        tipo_movimiento = TipoMovimiento.SALIDA,
+                        cantidad = existing.cantidad_actual,
+                        precio_venta_total = null,
+                        motivo = "Baja total de existencias por eliminación de lote #$idLote",
+                        fecha_movimiento = now,
+                        updated_at = now,
+                        sync_status = "PENDING_SYNC"
                     )
+                    val movId = movimientoDao.insertMovimiento(m)
+                    mov = m.copy(id_movimiento = movId)
                 }
                 loteDao.deleteLoteById(idLote)
+                Pair(existing?.supabase_id, mov)
+            }
+            runCatching {
+                result.second?.let { syncRepository.pushMovimiento(it) }
+                result.first?.let { syncRepository.deleteLoteRemote(it) }
             }
         }
     }

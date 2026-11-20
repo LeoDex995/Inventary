@@ -35,6 +35,9 @@ interface LoteDao {
     @Query("SELECT * FROM lotes WHERE id_negocio = :idNegocio AND sync_status = 'PENDING_SYNC'")
     suspend fun getPendingSyncLotes(idNegocio: Long): List<Lote>
 
+    @Query("SELECT * FROM lotes WHERE id_negocio = :idNegocio")
+    suspend fun getLotesByNegocioSync(idNegocio: Long): List<Lote>
+
     @Query("UPDATE lotes SET sync_status = :status WHERE id_lote = :id")
     suspend fun updateSyncStatus(id: Long, status: String): Int
 

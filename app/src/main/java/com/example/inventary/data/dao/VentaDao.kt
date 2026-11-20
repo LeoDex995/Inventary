@@ -69,6 +69,15 @@ interface VentaDao {
     @Query("SELECT * FROM ventas WHERE supabase_id = :supabaseId LIMIT 1")
     suspend fun getVentaBySupabaseId(supabaseId: String): Venta?
 
+    @Query("SELECT * FROM ventas WHERE id_negocio = :idNegocio AND sync_status = 'PENDING_SYNC'")
+    suspend fun getPendingSyncVentas(idNegocio: Long): List<Venta>
+
+    @Query("SELECT * FROM detalles_venta WHERE id_venta = :idVenta")
+    suspend fun getDetallesDirectosPorVenta(idVenta: Long): List<DetalleVenta>
+
+    @Query("UPDATE ventas SET sync_status = :status WHERE id_venta = :id")
+    suspend fun updateSyncStatus(id: Long, status: String): Int
+
     @Query("""
         SELECT d.id_detalle, d.id_venta, d.id_producto, p.nombre AS producto_nombre, 
                p.categoria AS producto_categoria, d.id_lote, d.cantidad, 

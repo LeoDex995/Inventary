@@ -41,6 +41,9 @@ interface ProductoDao {
     @Query("SELECT * FROM productos WHERE id_negocio = :idNegocio AND sync_status = 'PENDING_SYNC'")
     suspend fun getPendingSyncProductos(idNegocio: Long): List<Producto>
 
+    @Query("SELECT * FROM productos WHERE id_negocio = :idNegocio")
+    suspend fun getProductosByNegocioSync(idNegocio: Long): List<Producto>
+
     @Query("UPDATE productos SET sync_status = :status WHERE id_producto = :id")
     suspend fun updateSyncStatus(id: Long, status: String): Int
 

@@ -38,7 +38,8 @@ data class NegocioRpcResponse(
     val id: String,
     val nombre: String,
     val codigo_invitacion: String,
-    val rol: String
+    val rol: String,
+    val miembro_id: String? = null
 )
 
 @Serializable
@@ -150,9 +151,10 @@ class BusinessRepository(
                 )
             )
 
+            val miembroId = rpcResult.miembro_id ?: "owner-${rpcResult.id}"
             negocioDao.insertMiembro(
                 MiembroNegocio(
-                    supabase_id = "owner-${rpcResult.id}",
+                    supabase_id = miembroId,
                     id_negocio = negocioLocalId,
                     id_usuario = userId,
                     rol = rpcResult.rol,
@@ -206,9 +208,10 @@ class BusinessRepository(
                 )
             )
 
+            val miembroId = rpcResult.miembro_id ?: "member-${rpcResult.id}-$userId"
             negocioDao.insertMiembro(
                 MiembroNegocio(
-                    supabase_id = "member-${rpcResult.id}-$userId",
+                    supabase_id = miembroId,
                     id_negocio = negocioLocalId,
                     id_usuario = userId,
                     rol = rpcResult.rol,
