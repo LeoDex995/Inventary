@@ -34,6 +34,7 @@ fun ProductDetailScreen(
 ) {
     val productos by viewModel.baseProductosConStock.collectAsStateWithLifecycle()
     val productoConStock = productos.find { it.producto.id_producto == productoId }
+    val canManageDestructiveActions by viewModel.canManageDestructiveActions.collectAsStateWithLifecycle()
 
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
@@ -91,14 +92,16 @@ fun ProductDetailScreen(
                                 onNavigateToEdit(productoId)
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                showMenu = false
-                                showDeleteConfirmDialog = true
-                            }
-                        )
+                        if (canManageDestructiveActions) {
+                            DropdownMenuItem(
+                                text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showMenu = false
+                                    showDeleteConfirmDialog = true
+                                }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

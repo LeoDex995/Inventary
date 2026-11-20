@@ -50,6 +50,13 @@ class InventoryViewModel(
     val activeNegocioRol: StateFlow<String?> = repository.activeNegocioRol
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val canManageDestructiveActions: StateFlow<Boolean> = activeNegocioRol
+        .map { r ->
+            val role = r?.uppercase()
+            role == "PROPIETARIO" || role == "ADMIN"
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
     val searchQueryProductos = MutableStateFlow("")
     val searchQueryLotes = MutableStateFlow("")
 
@@ -214,6 +221,10 @@ class InventoryViewModel(
     fun deleteProducto(idProducto: Long, onSuccess: () -> Unit) {
         viewModelScope.launch {
             _operationError.value = null
+            if (!canManageDestructiveActions.value) {
+                _operationError.value = "Permiso denegado: solo el Propietario o un Administrador pueden eliminar productos."
+                return@launch
+            }
             val result = repository.deleteProducto(idProducto)
             result.onSuccess {
                 onSuccess()
@@ -238,6 +249,10 @@ class InventoryViewModel(
     fun deleteLote(idLote: Long, onSuccess: () -> Unit) {
         viewModelScope.launch {
             _operationError.value = null
+            if (!canManageDestructiveActions.value) {
+                _operationError.value = "Permiso denegado: solo el Propietario o un Administrador pueden eliminar lotes."
+                return@launch
+            }
             val result = repository.deleteLote(idLote)
             result.onSuccess {
                 onSuccess()

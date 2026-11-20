@@ -6,13 +6,16 @@ import androidx.lifecycle.viewModelScope
 import com.example.inventary.data.SessionManager
 import com.example.inventary.data.dao.NegocioConRol
 import com.example.inventary.data.repository.BusinessRepository
+import com.example.inventary.data.repository.MiembroDetalleRemote
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -48,6 +51,19 @@ class BusinessViewModel(
 
     val activeNegocioCodigo: StateFlow<String?> = sessionManager.activeNegocioCodigo
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val canManageBusiness: StateFlow<Boolean> = activeNegocioRol
+        .map { r ->
+            val role = r?.uppercase()
+            role == "PROPIETARIO" || role == "ADMIN"
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    private val _miembros = MutableStateFlow<List<MiembroDetalleRemote>>(emptyList())
+    val miembros: StateFlow<List<MiembroDetalleRemote>> = _miembros.asStateFlow()
+
+    private val _isLoadingMiembros = MutableStateFlow(false)
+    val isLoadingMiembros: StateFlow<Boolean> = _isLoadingMiembros.asStateFlow()
 
     init {
         refreshBusinesses()
@@ -117,6 +133,50 @@ class BusinessViewModel(
 
     fun clearError() {
         _actionState.value = BusinessActionState.Idle
+    }
+
+    fun regenerarCodigoInvitacion(onSuccess: (String) -> Unit) {
+        viewModelScope.launch {
+            val id = activeNegocioId.value ?: return@launch
+            val uid = sessionManager.activeNegocioUid.first() ?: return@launch
+
+            _actionState.value = BusinessActionState.Loading
+            val result = repository.regenerarCodigoInvitacion(id, uid)
+            result.onSuccess { nuevoCodigo ->
+                _actionState.value = BusinessActionState.Success("Nuevo código generado: $nuevoCodigo")
+                onSuccess(nuevoCodigo)
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al regenerar código.")
+            }
+        }
+    }
+
+    fun cargarMiembros() {
+        viewModelScope.launch {
+            val uid = sessionManager.activeNegocioUid.first() ?: return@launch
+            _isLoadingMiembros.value = true
+            val result = repository.obtenerMiembros(uid)
+            result.onSuccess { lista ->
+                _miembros.value = lista
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al cargar miembros.")
+            }
+            _isLoadingMiembros.value = false
+        }
+    }
+
+    fun eliminarMiembro(miembro: MiembroDetalleRemote, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            _actionState.value = BusinessActionState.Loading
+            val result = repository.eliminarMiembro(miembro.id, miembro.rol)
+            result.onSuccess {
+                _actionState.value = BusinessActionState.Success("Miembro eliminado del negocio.")
+                cargarMiembros()
+                onSuccess()
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al eliminar miembro.")
+            }
+        }
     }
 }
 

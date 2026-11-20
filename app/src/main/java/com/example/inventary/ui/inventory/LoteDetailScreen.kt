@@ -32,6 +32,7 @@ fun LoteDetailScreen(
 ) {
     val lotes by viewModel.baseLotesConProducto.collectAsStateWithLifecycle()
     val loteConProducto = lotes.find { it.lote.id_lote == loteId }
+    val canManageDestructiveActions by viewModel.canManageDestructiveActions.collectAsStateWithLifecycle()
 
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
@@ -89,14 +90,16 @@ fun LoteDetailScreen(
                                 onNavigateToEdit(loteId)
                             }
                         )
-                        DropdownMenuItem(
-                            text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                showMenu = false
-                                showDeleteConfirmDialog = true
-                            }
-                        )
+                        if (canManageDestructiveActions) {
+                            DropdownMenuItem(
+                                text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
+                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                onClick = {
+                                    showMenu = false
+                                    showDeleteConfirmDialog = true
+                                }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

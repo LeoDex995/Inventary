@@ -32,6 +32,9 @@ interface NegocioDao {
     @Query("SELECT * FROM negocios WHERE codigo_invitacion = :codigo LIMIT 1")
     suspend fun getNegocioByCodigo(codigo: String): Negocio?
 
+    @Query("UPDATE negocios SET codigo_invitacion = :nuevoCodigo WHERE id_negocio = :idNegocio")
+    suspend fun updateCodigoInvitacion(idNegocio: Long, nuevoCodigo: String): Int
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMiembro(miembro: MiembroNegocio): Long
 

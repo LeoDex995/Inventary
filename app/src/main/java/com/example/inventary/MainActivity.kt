@@ -1,6 +1,10 @@
 package com.example.inventary
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -31,6 +36,7 @@ import com.example.inventary.data.remote.SupabaseModule
 import com.example.inventary.data.repository.AuthRepository
 import com.example.inventary.data.repository.BusinessRepository
 import com.example.inventary.data.repository.InventoryRepository
+import com.example.inventary.data.repository.MiembroDetalleRemote
 import com.example.inventary.data.repository.SalesRepository
 import com.example.inventary.data.repository.SyncRepository
 import com.example.inventary.ui.auth.AuthViewModel
@@ -169,12 +175,15 @@ class MainActivity : ComponentActivity() {
                         CircularProgressIndicator()
                     }
                 } else {
+                    val context = LocalContext.current
                     val currentBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = currentBackStackEntry?.destination?.route
                     val isAuthScreen = currentRoute in listOf("login", "register", "business_onboarding", null)
                     val showBottomBar = currentRoute in listOf("home", "inventory", "lotes", "sales")
                     val sharedInventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                     val sharedSalesViewModel: SalesViewModel = viewModel(factory = salesFactory)
+                    val sharedBusinessViewModel: BusinessViewModel = viewModel(factory = businessFactory)
+                    var showBusinessTeamDialog by rememberSaveable { mutableStateOf(false) }
 
                     val navigateTab: (String) -> Unit = { route ->
                         if (currentRoute != route) {
@@ -291,11 +300,33 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 if (!activeNegocioCodigo.isNullOrBlank()) {
                                                     Spacer(Modifier.height(4.dp))
-                                                    Text(
-                                                        text = "Código: $activeNegocioCodigo",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        modifier = Modifier.fillMaxWidth()
+                                                    ) {
+                                                        Text(
+                                                            text = "Código: $activeNegocioCodigo",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                        )
+                                                        IconButton(
+                                                            onClick = {
+                                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                                val clip = ClipData.newPlainText("Código Negocio", activeNegocioCodigo)
+                                                                clipboard.setPrimaryClip(clip)
+                                                                Toast.makeText(context, "Código copiado: $activeNegocioCodigo", Toast.LENGTH_SHORT).show()
+                                                            },
+                                                            modifier = Modifier.size(24.dp)
+                                                        ) {
+                                                            Icon(
+                                                                Icons.Filled.ContentCopy,
+                                                                contentDescription = "Copiar código",
+                                                                modifier = Modifier.size(14.dp),
+                                                                tint = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -350,6 +381,18 @@ class MainActivity : ComponentActivity() {
                                             scope.launch { drawerState.close() }
                                             if (currentRoute != "statistics") {
                                                 navController.navigate("statistics")
+                                            }
+                                        },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                    NavigationDrawerItem(
+                                        icon = { Icon(Icons.Filled.Groups, contentDescription = null) },
+                                        label = { Text("Equipo y Negocio") },
+                                        selected = false,
+                                        onClick = {
+                                            scope.launch {
+                                                drawerState.close()
+                                                showBusinessTeamDialog = true
                                             }
                                         },
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -641,8 +684,238 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
+
+                    if (showBusinessTeamDialog) {
+                        BusinessTeamDialog(
+                            businessViewModel = sharedBusinessViewModel,
+                            onDismiss = { showBusinessTeamDialog = false }
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+fun BusinessTeamDialog(
+    businessViewModel: BusinessViewModel,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val activeNombre by businessViewModel.activeNegocioNombre.collectAsState()
+    val activeRol by businessViewModel.activeNegocioRol.collectAsState()
+    val activeCodigo by businessViewModel.activeNegocioCodigo.collectAsState()
+    val canManage by businessViewModel.canManageBusiness.collectAsState()
+    val miembros by businessViewModel.miembros.collectAsState()
+    val isLoading by businessViewModel.isLoadingMiembros.collectAsState()
+
+    var showRegenerateConfirm by remember { mutableStateOf(false) }
+    var memberToRemove by remember { mutableStateOf<MiembroDetalleRemote?>(null) }
+
+    LaunchedEffect(Unit) {
+        businessViewModel.cargarMiembros()
+    }
+
+    if (showRegenerateConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRegenerateConfirm = false },
+            icon = { Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("¿Regenerar Código?") },
+            text = { Text("El código anterior dejará de funcionar para nuevos ingresos. Los miembros actuales conservarán su acceso.") },
+            confirmButton = {
+                Button(onClick = {
+                    showRegenerateConfirm = false
+                    businessViewModel.regenerarCodigoInvitacion { nuevoCodigo ->
+                        Toast.makeText(context, "Nuevo código: $nuevoCodigo", Toast.LENGTH_LONG).show()
+                    }
+                }) {
+                    Text("Regenerar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRegenerateConfirm = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    memberToRemove?.let { miembro ->
+        AlertDialog(
+            onDismissRequest = { memberToRemove = null },
+            icon = { Icon(Icons.Filled.PersonRemove, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("¿Expulsar Miembro?") },
+            text = { Text("¿Estás seguro de que deseas retirar a '${miembro.perfil?.nombre_usuario ?: miembro.perfil?.correo ?: "este usuario"}' del negocio?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        businessViewModel.eliminarMiembro(miembro) {
+                            Toast.makeText(context, "Miembro retirado", Toast.LENGTH_SHORT).show()
+                        }
+                        memberToRemove = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Expulsar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { memberToRemove = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text(activeNombre ?: "Mi Negocio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("Rol: ${(activeRol ?: "MIEMBRO").uppercase()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        },
+        text = {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Tarjeta de Código de Invitación
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Código de Invitación", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                text = activeCodigo ?: "---",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Row {
+                            IconButton(
+                                onClick = {
+                                    activeCodigo?.let { code ->
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        val clip = ClipData.newPlainText("Código de Invitación", code)
+                                        clipboard.setPrimaryClip(clip)
+                                        Toast.makeText(context, "Código copiado: $code", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            ) {
+                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar código", tint = MaterialTheme.colorScheme.primary)
+                            }
+                            if (canManage) {
+                                IconButton(onClick = { showRegenerateConfirm = true }) {
+                                    Icon(Icons.Filled.Refresh, contentDescription = "Regenerar código", tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Text("Integrantes del Equipo", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+
+                if (isLoading) {
+                    Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                    }
+                } else if (miembros.isEmpty()) {
+                    Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
+                        Text("No se pudo cargar la lista de miembros", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 240.dp)
+                    ) {
+                        miembros.forEach { m ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = (m.perfil?.nombre_usuario?.take(1) ?: m.rol.take(1)).uppercase(),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = m.perfil?.nombre_usuario ?: "Usuario",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = m.perfil?.correo ?: "",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = when (m.rol.uppercase()) {
+                                        "PROPIETARIO" -> MaterialTheme.colorScheme.primaryContainer
+                                        "ADMIN" -> MaterialTheme.colorScheme.secondaryContainer
+                                        else -> MaterialTheme.colorScheme.surfaceVariant
+                                    }
+                                ) {
+                                    Text(
+                                        text = m.rol.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                if (canManage && m.rol.uppercase() != "PROPIETARIO") {
+                                    IconButton(
+                                        onClick = { memberToRemove = m },
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.PersonRemove,
+                                            contentDescription = "Expulsar",
+                                            modifier = Modifier.size(18.dp),
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar")
+            }
+        }
+    )
 }

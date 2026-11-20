@@ -14,6 +14,24 @@ import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.UUID
+
+@Serializable
+data class MiembroDetalleRemote(
+    val id: String,
+    val rol: String,
+    val activo: Boolean = true,
+    val usuario_id: String,
+    val perfil: PerfilUsuarioRemote? = null
+)
+
+@Serializable
+data class PerfilUsuarioRemote(
+    val id: String,
+    val nombre_usuario: String,
+    val correo: String,
+    val avatar_url: String? = null
+)
 
 @Serializable
 data class NegocioRpcResponse(
@@ -233,5 +251,82 @@ class BusinessRepository(
 
     suspend fun deseleccionarNegocio() {
         sessionManager.clearActiveNegocio()
+    }
+
+    /**
+     * Regenera el código de invitación del negocio.
+     * Restringido a PROPIETARIO y ADMIN.
+     */
+    suspend fun regenerarCodigoInvitacion(negocioId: Long, negocioUid: String): Result<String> {
+        return runCatching {
+            val rol = sessionManager.activeNegocioRol.first()?.uppercase()
+            if (rol != "PROPIETARIO" && rol != "ADMIN") {
+                throw IllegalStateException("Permiso denegado: solo Propietarios o Administradores pueden regenerar el código.")
+            }
+
+            val nuevoCodigo = "INV-" + UUID.randomUUID().toString().replace("-", "").take(6).uppercase()
+
+            // 1. Actualizar en Supabase PostgREST
+            supabase.postgrest.from("negocios").update({
+                set("codigo_invitacion", nuevoCodigo)
+            }) {
+                filter {
+                    eq("id", negocioUid)
+                }
+            }
+
+            // 2. Actualizar en SQLite Room
+            negocioDao.updateCodigoInvitacion(negocioId, nuevoCodigo)
+
+            // 3. Actualizar SessionManager
+            val nombre = sessionManager.activeNegocioNombre.first() ?: ""
+            sessionManager.saveActiveNegocio(
+                id = negocioId,
+                uid = negocioUid,
+                nombre = nombre,
+                rol = rol ?: "PROPIETARIO",
+                codigo = nuevoCodigo
+            )
+
+            nuevoCodigo
+        }
+    }
+
+    /**
+     * Obtiene la lista de miembros del negocio activo.
+     */
+    suspend fun obtenerMiembros(negocioUid: String): Result<List<MiembroDetalleRemote>> {
+        return runCatching {
+            supabase.postgrest.from("miembros_negocio").select(
+                columns = Columns.raw("id, rol, activo, usuario_id, perfil:perfiles_usuario(id, nombre_usuario, correo, avatar_url)")
+            ) {
+                filter {
+                    eq("negocio_id", negocioUid)
+                    eq("activo", true)
+                }
+            }.decodeList<MiembroDetalleRemote>()
+        }
+    }
+
+    /**
+     * Expulsa o elimina a un miembro del negocio.
+     * Restringido a PROPIETARIO y ADMIN (no se puede expulsar al propietario).
+     */
+    suspend fun eliminarMiembro(miembroUid: String, rolMiembro: String): Result<Unit> {
+        return runCatching {
+            val rolActual = sessionManager.activeNegocioRol.first()?.uppercase()
+            if (rolActual != "PROPIETARIO" && rolActual != "ADMIN") {
+                throw IllegalStateException("Permiso denegado: solo Propietarios o Administradores pueden gestionar miembros.")
+            }
+            if (rolMiembro.uppercase() == "PROPIETARIO") {
+                throw IllegalStateException("No es posible expulsar al propietario del negocio.")
+            }
+
+            supabase.postgrest.from("miembros_negocio").delete {
+                filter {
+                    eq("id", miembroUid)
+                }
+            }
+        }
     }
 }
