@@ -1,0 +1,233 @@
+package com.example.inventary.data.repository
+
+import com.example.inventary.data.SessionManager
+import com.example.inventary.data.dao.NegocioConRol
+import com.example.inventary.data.dao.NegocioDao
+import com.example.inventary.data.entity.MiembroNegocio
+import com.example.inventary.data.entity.Negocio
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+
+@Serializable
+data class NegocioRpcResponse(
+    val id: String,
+    val nombre: String,
+    val codigo_invitacion: String,
+    val rol: String
+)
+
+@Serializable
+data class MiembroNegocioRemote(
+    val id: String,
+    val rol: String,
+    val activo: Boolean = true,
+    val negocio: NegocioRemote? = null
+)
+
+@Serializable
+data class NegocioRemote(
+    val id: String,
+    val nombre: String,
+    val codigo_invitacion: String,
+    val propietario_id: String,
+    val logo_url: String? = null,
+    val activo: Boolean = true
+)
+
+class BusinessRepository(
+    private val supabase: SupabaseClient,
+    private val negocioDao: NegocioDao,
+    private val sessionManager: SessionManager
+) {
+    val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
+    val activeNegocioUid: Flow<String?> = sessionManager.activeNegocioUid
+    val activeNegocioNombre: Flow<String?> = sessionManager.activeNegocioNombre
+    val activeNegocioRol: Flow<String?> = sessionManager.activeNegocioRol
+    val activeNegocioCodigo: Flow<String?> = sessionManager.activeNegocioCodigo
+
+    fun getLocalBusinesses(userId: Long): Flow<List<NegocioConRol>> {
+        return negocioDao.getNegociosPorUsuario(userId)
+    }
+
+    /**
+     * Sincroniza desde Supabase todos los negocios donde el usuario actual es miembro.
+     */
+    suspend fun syncRemoteBusinesses(userId: Long): Result<Unit> {
+        return runCatching {
+            val userUid = supabase.auth.currentUserOrNull()?.id ?: return@runCatching
+
+            val remoteMemberships = supabase.postgrest.from("miembros_negocio").select(
+                columns = Columns.raw("id, rol, activo, negocio:negocios(id, nombre, codigo_invitacion, propietario_id, logo_url, activo)")
+            ) {
+                filter {
+                    eq("usuario_id", userUid)
+                    eq("activo", true)
+                }
+            }.decodeList<MiembroNegocioRemote>()
+
+            for (m in remoteMemberships) {
+                val n = m.negocio ?: continue
+                if (!n.activo) continue
+
+                val existing = negocioDao.getNegocioBySupabaseId(n.id)
+                val negocioId = existing?.id_negocio ?: negocioDao.insertNegocio(
+                    Negocio(
+                        supabase_id = n.id,
+                        nombre = n.nombre,
+                        codigo_invitacion = n.codigo_invitacion,
+                        propietario_supabase_id = n.propietario_id,
+                        logo_url = n.logo_url,
+                        activo = n.activo
+                    )
+                )
+
+                negocioDao.insertMiembro(
+                    MiembroNegocio(
+                        supabase_id = m.id,
+                        id_negocio = negocioId,
+                        id_usuario = userId,
+                        rol = m.rol,
+                        activo = m.activo
+                    )
+                )
+            }
+        }
+    }
+
+    /**
+     * Crea un negocio en Supabase a través del RPC atómico crear_negocio
+     * y lo persiste de inmediato en el almacenamiento local de Room.
+     */
+    suspend fun crearNegocio(nombre: String, logoUrl: String? = null): Result<NegocioConRol> {
+        return runCatching {
+            val userId = sessionManager.loggedInUserId.first()
+                ?: throw IllegalStateException("No hay sesión de usuario activa")
+            val userUid = supabase.auth.currentUserOrNull()?.id
+                ?: throw IllegalStateException("Usuario no autenticado en Supabase")
+
+            val params = buildJsonObject {
+                put("p_nombre", nombre.trim())
+                if (logoUrl != null) put("p_logo_url", logoUrl)
+            }
+
+            val rpcResult = supabase.postgrest.rpc("crear_negocio", params).decodeAs<NegocioRpcResponse>()
+
+            val existing = negocioDao.getNegocioBySupabaseId(rpcResult.id)
+            val negocioLocalId = existing?.id_negocio ?: negocioDao.insertNegocio(
+                Negocio(
+                    supabase_id = rpcResult.id,
+                    nombre = rpcResult.nombre,
+                    codigo_invitacion = rpcResult.codigo_invitacion,
+                    propietario_supabase_id = userUid,
+                    logo_url = logoUrl,
+                    activo = true
+                )
+            )
+
+            negocioDao.insertMiembro(
+                MiembroNegocio(
+                    supabase_id = "owner-${rpcResult.id}",
+                    id_negocio = negocioLocalId,
+                    id_usuario = userId,
+                    rol = rpcResult.rol,
+                    activo = true
+                )
+            )
+
+            sessionManager.saveActiveNegocio(
+                id = negocioLocalId,
+                uid = rpcResult.id,
+                nombre = rpcResult.nombre,
+                rol = rpcResult.rol,
+                codigo = rpcResult.codigo_invitacion
+            )
+
+            NegocioConRol(
+                id_negocio = negocioLocalId,
+                supabase_id = rpcResult.id,
+                nombre = rpcResult.nombre,
+                codigo_invitacion = rpcResult.codigo_invitacion,
+                propietario_supabase_id = userUid,
+                logo_url = logoUrl,
+                rol = rpcResult.rol
+            )
+        }
+    }
+
+    /**
+     * Une al usuario a un negocio existente a través del código de invitación (RPC unirse_a_negocio_por_codigo)
+     */
+    suspend fun unirseANegocio(codigoInvitacion: String): Result<NegocioConRol> {
+        return runCatching {
+            val userId = sessionManager.loggedInUserId.first()
+                ?: throw IllegalStateException("No hay sesión de usuario activa")
+            val cleanCode = codigoInvitacion.trim().uppercase()
+
+            val params = buildJsonObject {
+                put("p_codigo_invitacion", cleanCode)
+            }
+
+            val rpcResult = supabase.postgrest.rpc("unirse_a_negocio_por_codigo", params).decodeAs<NegocioRpcResponse>()
+
+            val existing = negocioDao.getNegocioBySupabaseId(rpcResult.id)
+            val negocioLocalId = existing?.id_negocio ?: negocioDao.insertNegocio(
+                Negocio(
+                    supabase_id = rpcResult.id,
+                    nombre = rpcResult.nombre,
+                    codigo_invitacion = rpcResult.codigo_invitacion,
+                    propietario_supabase_id = "",
+                    activo = true
+                )
+            )
+
+            negocioDao.insertMiembro(
+                MiembroNegocio(
+                    supabase_id = "member-${rpcResult.id}-$userId",
+                    id_negocio = negocioLocalId,
+                    id_usuario = userId,
+                    rol = rpcResult.rol,
+                    activo = true
+                )
+            )
+
+            sessionManager.saveActiveNegocio(
+                id = negocioLocalId,
+                uid = rpcResult.id,
+                nombre = rpcResult.nombre,
+                rol = rpcResult.rol,
+                codigo = rpcResult.codigo_invitacion
+            )
+
+            NegocioConRol(
+                id_negocio = negocioLocalId,
+                supabase_id = rpcResult.id,
+                nombre = rpcResult.nombre,
+                codigo_invitacion = rpcResult.codigo_invitacion,
+                propietario_supabase_id = "",
+                logo_url = null,
+                rol = rpcResult.rol
+            )
+        }
+    }
+
+    suspend fun seleccionarNegocio(negocio: NegocioConRol) {
+        sessionManager.saveActiveNegocio(
+            id = negocio.id_negocio,
+            uid = negocio.supabase_id,
+            nombre = negocio.nombre,
+            rol = negocio.rol,
+            codigo = negocio.codigo_invitacion
+        )
+    }
+
+    suspend fun deseleccionarNegocio() {
+        sessionManager.clearActiveNegocio()
+    }
+}

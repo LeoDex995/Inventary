@@ -26,25 +26,28 @@ interface LoteDao {
     @Query("SELECT * FROM lotes WHERE id_lote = :id LIMIT 1")
     suspend fun getLoteById(id: Long): Lote?
 
+    @Query("SELECT * FROM lotes WHERE supabase_id = :supabaseId LIMIT 1")
+    suspend fun getLoteBySupabaseId(supabaseId: String): Lote?
+
     @Query("SELECT * FROM lotes WHERE id_producto = :idProducto ORDER BY fecha_vencimiento ASC")
     fun getLotesPorProducto(idProducto: Long): Flow<List<Lote>>
 
     @Query("""
         SELECT l.*, p.nombre as producto_nombre FROM lotes l 
         INNER JOIN productos p ON l.id_producto = p.id_producto 
-        WHERE p.id_usuario = :idUsuario AND p.activo = 1
+        WHERE l.id_negocio = :idNegocio AND p.activo = 1
         ORDER BY l.fecha_adquisicion DESC
     """)
-    fun getLotesConProductoPorUsuario(idUsuario: Long): Flow<List<LoteConProducto>>
+    fun getLotesConProductoPorNegocio(idNegocio: Long): Flow<List<LoteConProducto>>
 
-    // Consulta de Lotes bajo la regla FEFO (First-Expired, First-Out)
+    // Consulta de Lotes bajo la regla FEFO (First-Expired, First-Out) por Negocio
     @Query("""
         SELECT l.*, p.nombre as producto_nombre FROM lotes l 
         INNER JOIN productos p ON l.id_producto = p.id_producto 
-        WHERE p.id_usuario = :idUsuario AND p.activo = 1
+        WHERE l.id_negocio = :idNegocio AND p.activo = 1
         ORDER BY CASE WHEN l.fecha_vencimiento IS NULL THEN 1 ELSE 0 END, l.fecha_vencimiento ASC, l.fecha_adquisicion ASC
     """)
-    fun getLotesConProductoFEFO(idUsuario: Long): Flow<List<LoteConProducto>>
+    fun getLotesConProductoFEFO(idNegocio: Long): Flow<List<LoteConProducto>>
 
     @Query("""
         SELECT * FROM lotes 

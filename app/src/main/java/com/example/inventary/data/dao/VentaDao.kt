@@ -48,11 +48,14 @@ interface VentaDao {
     @Insert
     suspend fun insertDetalles(detalles: List<DetalleVenta>): List<Long>
 
-    @Query("SELECT * FROM ventas WHERE id_usuario = :idUsuario ORDER BY fecha_venta DESC")
-    fun getVentasPorUsuario(idUsuario: Long): Flow<List<Venta>>
+    @Query("SELECT * FROM ventas WHERE id_negocio = :idNegocio ORDER BY fecha_venta DESC")
+    fun getVentasPorNegocio(idNegocio: Long): Flow<List<Venta>>
 
     @Query("SELECT * FROM ventas WHERE id_venta = :idVenta LIMIT 1")
     suspend fun getVentaById(idVenta: Long): Venta?
+
+    @Query("SELECT * FROM ventas WHERE supabase_id = :supabaseId LIMIT 1")
+    suspend fun getVentaBySupabaseId(supabaseId: String): Venta?
 
     @Query("""
         SELECT d.id_detalle, d.id_venta, d.id_producto, p.nombre AS producto_nombre, 
@@ -67,12 +70,12 @@ interface VentaDao {
 
     @Query("""
         SELECT * FROM ventas 
-        WHERE id_usuario = :userId 
+        WHERE id_negocio = :idNegocio 
           AND fecha_venta BETWEEN :fechaInicio AND :fechaFin 
         ORDER BY fecha_venta DESC
     """)
     fun getVentasPorRango(
-        userId: Long,
+        idNegocio: Long,
         fechaInicio: Long,
         fechaFin: Long
     ): Flow<List<Venta>>
@@ -89,13 +92,13 @@ interface VentaDao {
         FROM detalles_venta dv
         INNER JOIN ventas v ON dv.id_venta = v.id_venta
         INNER JOIN productos p ON dv.id_producto = p.id_producto
-        WHERE v.id_usuario = :userId
+        WHERE v.id_negocio = :idNegocio
           AND v.fecha_venta BETWEEN :fechaInicio AND :fechaFin
         GROUP BY p.id_producto
         ORDER BY unidades_vendidas DESC, ingresos_generados DESC
     """)
     fun getReporteSalidaProductos(
-        userId: Long,
+        idNegocio: Long,
         fechaInicio: Long,
         fechaFin: Long
     ): Flow<List<ReporteProductoSalida>>
@@ -103,23 +106,23 @@ interface VentaDao {
     @Query("""
         SELECT SUM(total_venta) 
         FROM ventas 
-        WHERE id_usuario = :idUsuario AND fecha_venta BETWEEN :inicio AND :fin
+        WHERE id_negocio = :idNegocio AND fecha_venta BETWEEN :inicio AND :fin
     """)
-    fun getTotalVentasMes(idUsuario: Long, inicio: Long, fin: Long): Flow<Double?>
+    fun getTotalVentasMes(idNegocio: Long, inicio: Long, fin: Long): Flow<Double?>
 
     @Query("""
         SELECT SUM(costo_total) 
         FROM ventas 
-        WHERE id_usuario = :idUsuario AND fecha_venta BETWEEN :inicio AND :fin
+        WHERE id_negocio = :idNegocio AND fecha_venta BETWEEN :inicio AND :fin
     """)
-    fun getTotalCostosMes(idUsuario: Long, inicio: Long, fin: Long): Flow<Double?>
+    fun getTotalCostosMes(idNegocio: Long, inicio: Long, fin: Long): Flow<Double?>
 
     @Query("""
         SELECT COUNT(*) 
         FROM ventas 
-        WHERE id_usuario = :idUsuario AND fecha_venta BETWEEN :inicio AND :fin
+        WHERE id_negocio = :idNegocio AND fecha_venta BETWEEN :inicio AND :fin
     """)
-    fun getCantidadVentasMes(idUsuario: Long, inicio: Long, fin: Long): Flow<Int>
+    fun getCantidadVentasMes(idNegocio: Long, inicio: Long, fin: Long): Flow<Int>
 
     @Query("""
         SELECT p.id_producto, p.nombre AS producto_nombre, 
@@ -128,10 +131,10 @@ interface VentaDao {
         FROM detalles_venta d
         INNER JOIN productos p ON d.id_producto = p.id_producto
         INNER JOIN ventas v ON d.id_venta = v.id_venta
-        WHERE v.id_usuario = :idUsuario AND v.fecha_venta BETWEEN :inicio AND :fin
+        WHERE v.id_negocio = :idNegocio AND v.fecha_venta BETWEEN :inicio AND :fin
         GROUP BY p.id_producto
         ORDER BY total_unidades DESC
         LIMIT :limit
     """)
-    fun getTopProductosVendidos(idUsuario: Long, inicio: Long, fin: Long, limit: Int = 5): Flow<List<TopProductoVendido>>
+    fun getTopProductosVendidos(idNegocio: Long, inicio: Long, fin: Long, limit: Int = 5): Flow<List<TopProductoVendido>>
 }

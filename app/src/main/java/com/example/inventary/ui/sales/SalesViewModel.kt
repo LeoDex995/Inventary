@@ -60,6 +60,12 @@ class SalesViewModel(
         null
     )
 
+    val activeNegocioId: StateFlow<Long?> = salesRepository.activeNegocioId.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        null
+    )
+
     // Items en el carrito
     private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
     val cartItems: StateFlow<List<CartItem>> = _cartItems.asStateFlow()
@@ -68,8 +74,8 @@ class SalesViewModel(
     val catalogSearchQuery = MutableStateFlow("")
     val catalogSelectedCategory = MutableStateFlow<String?>(null)
 
-    // Productos activos con existencias para vender
-    val availableProducts: StateFlow<List<ProductoConStock>> = userId.flatMapLatest { id ->
+    // Productos activos con existencias para vender en el negocio activo
+    val availableProducts: StateFlow<List<ProductoConStock>> = activeNegocioId.flatMapLatest { id ->
         if (id == null) flowOf(emptyList<ProductoConStock>())
         else salesRepository.getAvailableProducts(id)
     }.combine(catalogSearchQuery) { list: List<ProductoConStock>, query: String ->
@@ -89,8 +95,8 @@ class SalesViewModel(
         emptyList()
     )
 
-    // Historial de ventas del usuario
-    val salesHistory: StateFlow<List<Venta>> = userId.flatMapLatest { id ->
+    // Historial de ventas del negocio activo
+    val salesHistory: StateFlow<List<Venta>> = activeNegocioId.flatMapLatest { id ->
         if (id == null) flowOf(emptyList<Venta>())
         else salesRepository.getSalesHistory(id)
     }.stateIn(
@@ -243,7 +249,6 @@ class SalesViewModel(
 
         viewModelScope.launch(Dispatchers.IO) {
             val result = salesRepository.processCheckout(
-                userId = currentUserId,
                 itemsToSell = itemsToSell,
                 metodoPago = metodoPago,
                 montoRecibido = montoRecibido,

@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.*
@@ -28,12 +29,16 @@ import com.example.inventary.data.InventaryDatabase
 import com.example.inventary.data.SessionManager
 import com.example.inventary.data.remote.SupabaseModule
 import com.example.inventary.data.repository.AuthRepository
+import com.example.inventary.data.repository.BusinessRepository
 import com.example.inventary.data.repository.InventoryRepository
 import com.example.inventary.data.repository.SalesRepository
 import com.example.inventary.ui.auth.AuthViewModel
 import com.example.inventary.ui.auth.AuthViewModelFactory
 import com.example.inventary.ui.auth.LoginScreen
 import com.example.inventary.ui.auth.RegisterScreen
+import com.example.inventary.ui.business.BusinessOnboardingScreen
+import com.example.inventary.ui.business.BusinessViewModel
+import com.example.inventary.ui.business.BusinessViewModelFactory
 import com.example.inventary.ui.inventory.*
 import com.example.inventary.ui.sales.SalesScreen
 import com.example.inventary.ui.sales.SalesViewModel
@@ -43,6 +48,7 @@ import com.example.inventary.ui.stats.StatisticsScreen
 import com.example.inventary.ui.stats.StatisticsViewModel
 import com.example.inventary.ui.stats.StatisticsViewModelFactory
 import com.example.inventary.ui.theme.InventaryTheme
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -58,6 +64,13 @@ class MainActivity : ComponentActivity() {
             sessionManager = sessionManager
         )
         val authFactory = AuthViewModelFactory(authRepository)
+
+        val businessRepository = BusinessRepository(
+            supabase = SupabaseModule.client,
+            negocioDao = database.negocioDao(),
+            sessionManager = sessionManager
+        )
+        val businessFactory = BusinessViewModelFactory(businessRepository, sessionManager)
 
         val inventoryRepository = InventoryRepository(
             database = database,
@@ -87,14 +100,22 @@ class MainActivity : ComponentActivity() {
             InventaryTheme {
                 val navController = rememberNavController()
                 val loggedInUserId by sessionManager.loggedInUserId.collectAsState(initial = -1L)
+                val activeNegocioId by sessionManager.activeNegocioId.collectAsState(initial = -1L)
                 var initialStartDestination by rememberSaveable { mutableStateOf<String?>(null) }
 
                 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
 
-                LaunchedEffect(loggedInUserId) {
-                    if (loggedInUserId != -1L && initialStartDestination == null) {
-                        if (savedInstanceState == null && loggedInUserId != null) {
+                LaunchedEffect(loggedInUserId, activeNegocioId) {
+                    if (initialStartDestination == null) {
+                        if (loggedInUserId == -1L) return@LaunchedEffect
+
+                        if (loggedInUserId == null) {
+                            initialStartDestination = "login"
+                            return@LaunchedEffect
+                        }
+
+                        if (savedInstanceState == null) {
                             val cleared = sessionManager.clearSessionIfNotRemembered()
                             if (cleared) {
                                 authRepository.logout()
@@ -102,7 +123,10 @@ class MainActivity : ComponentActivity() {
                                 return@LaunchedEffect
                             }
                         }
-                        initialStartDestination = if (loggedInUserId == null) "login" else "home"
+
+                        if (activeNegocioId == -1L) return@LaunchedEffect
+
+                        initialStartDestination = if (activeNegocioId == null) "business_onboarding" else "home"
                     }
                 }
 
@@ -113,7 +137,7 @@ class MainActivity : ComponentActivity() {
                 } else {
                     val currentBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = currentBackStackEntry?.destination?.route
-                    val isAuthScreen = currentRoute in listOf("login", "register", null)
+                    val isAuthScreen = currentRoute in listOf("login", "register", "business_onboarding", null)
                     val showBottomBar = currentRoute in listOf("home", "inventory", "lotes", "sales")
                     val sharedInventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                     val sharedSalesViewModel: SalesViewModel = viewModel(factory = salesFactory)
@@ -145,6 +169,9 @@ class MainActivity : ComponentActivity() {
                         drawerContent = {
                             if (!isAuthScreen) {
                                 val currentUser by sharedInventoryViewModel.currentUser.collectAsState()
+                                val activeNegocioNombre by sessionManager.activeNegocioNombre.collectAsState(initial = null)
+                                val activeNegocioRol by sessionManager.activeNegocioRol.collectAsState(initial = null)
+                                val activeNegocioCodigo by sessionManager.activeNegocioCodigo.collectAsState(initial = null)
 
                                 ModalDrawerSheet {
                                     Spacer(Modifier.height(16.dp))
@@ -180,6 +207,63 @@ class MainActivity : ComponentActivity() {
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
+                                        }
+                                    }
+                                    if (activeNegocioNombre != null) {
+                                        Surface(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                                            shape = RoundedCornerShape(12.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
+                                        ) {
+                                            Column(modifier = Modifier.padding(12.dp)) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.weight(1f, fill = false)
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Filled.Storefront,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(18.dp),
+                                                            tint = MaterialTheme.colorScheme.primary
+                                                        )
+                                                        Spacer(Modifier.width(8.dp))
+                                                        Text(
+                                                            text = activeNegocioNombre ?: "",
+                                                            style = MaterialTheme.typography.titleSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            maxLines = 1
+                                                        )
+                                                    }
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Surface(
+                                                        shape = RoundedCornerShape(6.dp),
+                                                        color = MaterialTheme.colorScheme.primaryContainer
+                                                    ) {
+                                                        Text(
+                                                            text = (activeNegocioRol ?: "MIEMBRO").uppercase(),
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            fontWeight = FontWeight.Bold,
+                                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                        )
+                                                    }
+                                                }
+                                                if (!activeNegocioCodigo.isNullOrBlank()) {
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(
+                                                        text = "Código: $activeNegocioCodigo",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
                                         }
                                     }
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
@@ -232,6 +316,18 @@ class MainActivity : ComponentActivity() {
                                             scope.launch { drawerState.close() }
                                             if (currentRoute != "statistics") {
                                                 navController.navigate("statistics")
+                                            }
+                                        },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                    NavigationDrawerItem(
+                                        icon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+                                        label = { Text("Cambiar de Negocio") },
+                                        selected = false,
+                                        onClick = {
+                                            scope.launch {
+                                                drawerState.close()
+                                                navController.navigate("business_onboarding")
                                             }
                                         },
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -304,8 +400,39 @@ class MainActivity : ComponentActivity() {
                                         viewModel = authViewModel,
                                         onNavigateToRegister = { navController.navigate("register") },
                                         onLoginSuccess = {
-                                            navController.navigate("home") {
-                                                popUpTo("login") { inclusive = true }
+                                            scope.launch {
+                                                val activeNegocio = sessionManager.activeNegocioId.first()
+                                                if (activeNegocio == null) {
+                                                    navController.navigate("business_onboarding") {
+                                                        popUpTo("login") { inclusive = true }
+                                                    }
+                                                } else {
+                                                    navController.navigate("home") {
+                                                        popUpTo("login") { inclusive = true }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                                composable("business_onboarding") {
+                                    val businessViewModel: BusinessViewModel = viewModel(factory = businessFactory)
+                                    BusinessOnboardingScreen(
+                                        viewModel = businessViewModel,
+                                        onLogout = {
+                                            scope.launch {
+                                                authRepository.logout()
+                                                navController.navigate("login") {
+                                                    popUpTo(0) { inclusive = true }
+                                                }
+                                            }
+                                        },
+                                        onBusinessSelected = {
+                                            val popped = navController.popBackStack("home", inclusive = false)
+                                            if (!popped) {
+                                                navController.navigate("home") {
+                                                    popUpTo("business_onboarding") { inclusive = true }
+                                                }
                                             }
                                         }
                                     )

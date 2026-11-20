@@ -43,6 +43,7 @@ fun HomeScreen(
     onNavigateToProductDetail: (Long) -> Unit
 ) {
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
+    val activeNegocioNombre by viewModel.activeNegocioNombre.collectAsStateWithLifecycle()
     val totalProductos by viewModel.totalProductosCount.collectAsStateWithLifecycle()
     val totalStock by viewModel.totalStockUnidades.collectAsStateWithLifecycle()
     val valorInventario by viewModel.valorTotalInventario.collectAsStateWithLifecycle()
@@ -69,11 +70,26 @@ fun HomeScreen(
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            text = todayFormatted,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (!activeNegocioNombre.isNullOrBlank()) {
+                                Text(
+                                    text = activeNegocioNombre ?: "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = " • ",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = todayFormatted,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 navigationIcon = {

@@ -27,17 +27,20 @@ class InventoryRepository(
     private val sessionManager: SessionManager
 ) {
     val loggedInUserId: Flow<Long?> = sessionManager.loggedInUserId
+    val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
+    val activeNegocioNombre: Flow<String?> = sessionManager.activeNegocioNombre
+    val activeNegocioRol: Flow<String?> = sessionManager.activeNegocioRol
 
     fun getUsuarioByIdFlow(userId: Long): Flow<Usuario?> {
         return usuarioDao.getUsuarioByIdFlow(userId)
     }
 
-    fun getProductosConStock(userId: Long): Flow<List<ProductoConStock>> {
-        return productoDao.getProductosConStock(userId)
+    fun getProductosConStock(negocioId: Long): Flow<List<ProductoConStock>> {
+        return productoDao.getProductosConStock(negocioId)
     }
 
-    fun getLotesConProductoFEFO(userId: Long): Flow<List<LoteConProducto>> {
-        return loteDao.getLotesConProductoFEFO(userId)
+    fun getLotesConProductoFEFO(negocioId: Long): Flow<List<LoteConProducto>> {
+        return loteDao.getLotesConProductoFEFO(negocioId)
     }
 
     suspend fun addProducto(
@@ -47,19 +50,19 @@ class InventoryRepository(
         precioVenta: Double = 0.0
     ): Result<Long> {
         return runCatching {
-            val userId = sessionManager.loggedInUserId.first()
-                ?: throw IllegalStateException("No hay sesión de usuario activa")
+            val negocioId = sessionManager.activeNegocioId.first()
+                ?: throw IllegalStateException("No hay un negocio activo seleccionado")
 
             val cleanBarcode = codigoBarras.trim()
             if (cleanBarcode.isNotBlank()) {
-                val existing = productoDao.getProductoByBarcode(userId, cleanBarcode)
+                val existing = productoDao.getProductoByBarcode(negocioId, cleanBarcode)
                 if (existing != null) {
-                    throw IllegalArgumentException("Ya existe un producto activo con el código de barras '$cleanBarcode'")
+                    throw IllegalArgumentException("Ya existe un producto activo con el código de barras '$cleanBarcode' en este negocio")
                 }
             }
 
             val producto = Producto(
-                id_usuario = userId,
+                id_negocio = negocioId,
                 codigo_barras = cleanBarcode,
                 nombre = nombre.trim(),
                 categoria = categoria.trim(),
@@ -84,7 +87,7 @@ class InventoryRepository(
 
             val cleanBarcode = codigoBarras.trim()
             if (cleanBarcode.isNotBlank()) {
-                val duplicate = productoDao.getProductoByBarcode(existing.id_usuario, cleanBarcode)
+                val duplicate = productoDao.getProductoByBarcode(existing.id_negocio, cleanBarcode)
                 if (duplicate != null && duplicate.id_producto != idProducto) {
                     throw IllegalArgumentException("El código de barras '$cleanBarcode' ya pertenece a otro producto activo ('${duplicate.nombre}')")
                 }
@@ -94,7 +97,8 @@ class InventoryRepository(
                 codigo_barras = cleanBarcode,
                 nombre = nombre.trim(),
                 categoria = categoria.trim(),
-                precio_venta = precioVenta
+                precio_venta = precioVenta,
+                updated_at = System.currentTimeMillis()
             )
             productoDao.updateProducto(updated)
         }
@@ -107,61 +111,62 @@ class InventoryRepository(
     }
 
     /**
-     * Registra un nuevo lote y genera su correspondiente movimiento de ENTRADA
-     * dentro de una transacción atómica en Room (Corrige DAT-01).
+     * Registra un nuevo lote y genera su correspondiente movimiento de ENTRADA en una transacción atómica.
      */
     suspend fun addLote(
         idProducto: Long,
         cantidad: Int,
         costoUnitario: Double,
         fechaVencimiento: Long?,
-        motivo: String
+        motivoIngreso: String
     ): Result<Long> {
         return runCatching {
+            val negocioId = sessionManager.activeNegocioId.first()
+                ?: throw IllegalStateException("No hay un negocio activo seleccionado")
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
 
             database.withTransaction {
                 val now = System.currentTimeMillis()
-                val cleanMotivo = motivo.trim().ifEmpty { "Abastecimiento" }
-
                 val lote = Lote(
+                    id_negocio = negocioId,
                     id_producto = idProducto,
                     cantidad_inicial = cantidad,
                     cantidad_actual = cantidad,
                     costo_unitario = costoUnitario,
                     fecha_adquisicion = now,
                     fecha_vencimiento = fechaVencimiento,
-                    motivo_ingreso = cleanMotivo
+                    motivo_ingreso = motivoIngreso.trim(),
+                    updated_at = now
                 )
-                val generatedLoteId = loteDao.insertLote(lote)
+                val loteId = loteDao.insertLote(lote)
 
                 val movimientoEntrada = Movimiento(
-                    id_lote = generatedLoteId,
+                    id_negocio = negocioId,
+                    id_lote = loteId,
                     id_usuario = userId,
                     tipo_movimiento = TipoMovimiento.ENTRADA,
                     cantidad = cantidad,
                     precio_venta_total = null,
-                    motivo = "Ingreso de lote: $cleanMotivo",
+                    motivo = "Ingreso inicial de lote ($motivoIngreso)",
                     fecha_movimiento = now
                 )
                 movimientoDao.insertMovimiento(movimientoEntrada)
 
-                generatedLoteId
+                loteId
             }
         }
     }
 
     /**
-     * Actualiza un lote y registra ajustes de inventario (ENTRADA / SALIDA)
-     * si la cantidad actual fue modificada manualmente (Corrige DAT-02).
+     * Modifica el lote y genera el movimiento de ajuste (ENTRADA o SALIDA) en una transacción atómica.
      */
     suspend fun updateLote(
         idLote: Long,
         cantidadActual: Int,
         costoUnitario: Double,
         fechaVencimiento: Long?,
-        motivo: String
+        motivoAjuste: String
     ): Result<Unit> {
         return runCatching {
             val userId = sessionManager.loggedInUserId.first()
@@ -171,30 +176,32 @@ class InventoryRepository(
                 val existing = loteDao.getLoteById(idLote)
                     ?: throw IllegalArgumentException("Lote no encontrado")
 
+                val diff = cantidadActual - existing.cantidad_actual
                 val now = System.currentTimeMillis()
-                val delta = cantidadActual - existing.cantidad_actual
 
-                if (delta > 0) {
+                if (diff > 0) {
                     movimientoDao.insertMovimiento(
                         Movimiento(
+                            id_negocio = existing.id_negocio,
                             id_lote = idLote,
                             id_usuario = userId,
                             tipo_movimiento = TipoMovimiento.ENTRADA,
-                            cantidad = delta,
+                            cantidad = diff,
                             precio_venta_total = null,
-                            motivo = "Ajuste manual (+): ${motivo.trim().ifEmpty { "Aumento de stock" }}",
+                            motivo = "Ajuste de inventario (aumento): $motivoAjuste",
                             fecha_movimiento = now
                         )
                     )
-                } else if (delta < 0) {
+                } else if (diff < 0) {
                     movimientoDao.insertMovimiento(
                         Movimiento(
+                            id_negocio = existing.id_negocio,
                             id_lote = idLote,
                             id_usuario = userId,
                             tipo_movimiento = TipoMovimiento.SALIDA,
-                            cantidad = abs(delta),
+                            cantidad = abs(diff),
                             precio_venta_total = null,
-                            motivo = "Ajuste manual (-): ${motivo.trim().ifEmpty { "Disminución / Merma" }}",
+                            motivo = "Ajuste de inventario (reducción): $motivoAjuste",
                             fecha_movimiento = now
                         )
                     )
@@ -204,7 +211,8 @@ class InventoryRepository(
                     cantidad_actual = cantidadActual,
                     costo_unitario = costoUnitario,
                     fecha_vencimiento = fechaVencimiento,
-                    motivo_ingreso = motivo.trim().ifEmpty { existing.motivo_ingreso }
+                    motivo_ingreso = motivoAjuste.trim(),
+                    updated_at = now
                 )
                 loteDao.updateLote(updated)
             }
@@ -212,7 +220,7 @@ class InventoryRepository(
     }
 
     /**
-     * Da de baja el lote y registra la salida correspondiente para auditoría (Corrige DAT-03).
+     * Da de baja el lote y registra la salida correspondiente para auditoría (preservación histórica).
      */
     suspend fun deleteLote(idLote: Long): Result<Unit> {
         return runCatching {
@@ -224,6 +232,7 @@ class InventoryRepository(
                 if (existing != null && existing.cantidad_actual > 0) {
                     movimientoDao.insertMovimiento(
                         Movimiento(
+                            id_negocio = existing.id_negocio,
                             id_lote = idLote,
                             id_usuario = userId,
                             tipo_movimiento = TipoMovimiento.SALIDA,
@@ -239,4 +248,3 @@ class InventoryRepository(
         }
     }
 }
-

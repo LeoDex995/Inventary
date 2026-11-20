@@ -18,7 +18,7 @@ import androidx.room.PrimaryKey
             entity = Producto::class,
             parentColumns = ["id_producto"],
             childColumns = ["id_producto"],
-            onDelete = ForeignKey.CASCADE
+            onDelete = ForeignKey.RESTRICT
         ),
         ForeignKey(
             entity = Lote::class,
@@ -30,17 +30,19 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["id_venta"]),
         Index(value = ["id_producto"]),
-        Index(value = ["id_lote"])
+        Index(value = ["id_lote"]),
+        Index(value = ["supabase_id"], unique = true)
     ]
 )
 data class DetalleVenta(
     @PrimaryKey(autoGenerate = true)
     val id_detalle: Long = 0,
+    val supabase_id: String = "",
     val id_venta: Long,
     val id_producto: Long,
     val id_lote: Long?,
     val cantidad: Int,
     val precio_unitario: Double,
-    val costo_unitario: Double, // Costo histórico capturado al momento del descuento FEFO
+    val costo_unitario: Double,
     val subtotal: Double
 )

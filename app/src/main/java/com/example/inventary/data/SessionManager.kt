@@ -18,6 +18,13 @@ class SessionManager(private val context: Context) {
         val SUPABASE_UID = stringPreferencesKey("supabase_uid")
         val REMEMBER_ME = booleanPreferencesKey("remember_me")
         val SAVED_EMAIL = stringPreferencesKey("saved_email")
+
+        // Espacio de Trabajo Colaborativo ("Negocio")
+        val ACTIVE_NEGOCIO_ID = longPreferencesKey("active_negocio_id")
+        val ACTIVE_NEGOCIO_UID = stringPreferencesKey("active_negocio_uid")
+        val ACTIVE_NEGOCIO_NOMBRE = stringPreferencesKey("active_negocio_nombre")
+        val ACTIVE_NEGOCIO_ROL = stringPreferencesKey("active_negocio_rol")
+        val ACTIVE_NEGOCIO_CODIGO = stringPreferencesKey("active_negocio_codigo")
     }
 
     val loggedInUserId: Flow<Long?> = context.dataStore.data.map { preferences ->
@@ -34,6 +41,26 @@ class SessionManager(private val context: Context) {
 
     val savedEmail: Flow<String> = context.dataStore.data.map { preferences ->
         preferences[SAVED_EMAIL] ?: ""
+    }
+
+    val activeNegocioId: Flow<Long?> = context.dataStore.data.map { preferences ->
+        preferences[ACTIVE_NEGOCIO_ID]
+    }
+
+    val activeNegocioUid: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[ACTIVE_NEGOCIO_UID]
+    }
+
+    val activeNegocioNombre: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[ACTIVE_NEGOCIO_NOMBRE]
+    }
+
+    val activeNegocioRol: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[ACTIVE_NEGOCIO_ROL]
+    }
+
+    val activeNegocioCodigo: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[ACTIVE_NEGOCIO_CODIGO]
     }
 
     suspend fun saveSession(
@@ -56,6 +83,32 @@ class SessionManager(private val context: Context) {
         }
     }
 
+    suspend fun saveActiveNegocio(
+        id: Long,
+        uid: String,
+        nombre: String,
+        rol: String,
+        codigo: String
+    ) {
+        context.dataStore.edit { preferences ->
+            preferences[ACTIVE_NEGOCIO_ID] = id
+            preferences[ACTIVE_NEGOCIO_UID] = uid
+            preferences[ACTIVE_NEGOCIO_NOMBRE] = nombre
+            preferences[ACTIVE_NEGOCIO_ROL] = rol
+            preferences[ACTIVE_NEGOCIO_CODIGO] = codigo
+        }
+    }
+
+    suspend fun clearActiveNegocio() {
+        context.dataStore.edit { preferences ->
+            preferences.remove(ACTIVE_NEGOCIO_ID)
+            preferences.remove(ACTIVE_NEGOCIO_UID)
+            preferences.remove(ACTIVE_NEGOCIO_NOMBRE)
+            preferences.remove(ACTIVE_NEGOCIO_ROL)
+            preferences.remove(ACTIVE_NEGOCIO_CODIGO)
+        }
+    }
+
     /**
      * Si el usuario inició sesión sin marcar "Recordarme", limpia la sesión activa
      * cuando la aplicación se abre en frío.
@@ -68,6 +121,11 @@ class SessionManager(private val context: Context) {
             context.dataStore.edit { preferences ->
                 preferences.remove(LOGGED_IN_USER_ID)
                 preferences.remove(SUPABASE_UID)
+                preferences.remove(ACTIVE_NEGOCIO_ID)
+                preferences.remove(ACTIVE_NEGOCIO_UID)
+                preferences.remove(ACTIVE_NEGOCIO_NOMBRE)
+                preferences.remove(ACTIVE_NEGOCIO_ROL)
+                preferences.remove(ACTIVE_NEGOCIO_CODIGO)
             }
             return true
         }
@@ -78,6 +136,11 @@ class SessionManager(private val context: Context) {
         context.dataStore.edit { preferences ->
             preferences.remove(LOGGED_IN_USER_ID)
             preferences.remove(SUPABASE_UID)
+            preferences.remove(ACTIVE_NEGOCIO_ID)
+            preferences.remove(ACTIVE_NEGOCIO_UID)
+            preferences.remove(ACTIVE_NEGOCIO_NOMBRE)
+            preferences.remove(ACTIVE_NEGOCIO_ROL)
+            preferences.remove(ACTIVE_NEGOCIO_CODIGO)
             // Se conservan REMEMBER_ME y SAVED_EMAIL para autocompletar el correo en el próximo login
         }
     }

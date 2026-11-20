@@ -58,14 +58,14 @@ class StatisticsViewModel(
     val dateFilter: StateFlow<DateRangeFilter> = _dateFilter
 
     val uiState: StateFlow<SalesReportUiState> = combine(
-        sessionManager.loggedInUserId.filterNotNull(),
+        sessionManager.activeNegocioId.filterNotNull(),
         _dateFilter
-    ) { userId, filter ->
-        Pair(userId, filter)
-    }.flatMapLatest { (userId, filter) ->
+    ) { negocioId, filter ->
+        Pair(negocioId, filter)
+    }.flatMapLatest { (negocioId, filter) ->
         combine(
-            ventaDao.getVentasPorRango(userId, filter.startMillis, filter.endMillis),
-            ventaDao.getReporteSalidaProductos(userId, filter.startMillis, filter.endMillis)
+            ventaDao.getVentasPorRango(negocioId, filter.startMillis, filter.endMillis),
+            ventaDao.getReporteSalidaProductos(negocioId, filter.startMillis, filter.endMillis)
         ) { ventas, productos ->
             val ingresos = ventas.sumOf { it.total_venta }
             val costos = ventas.sumOf { it.costo_total }

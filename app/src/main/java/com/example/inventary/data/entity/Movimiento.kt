@@ -9,6 +9,12 @@ import androidx.room.PrimaryKey
     tableName = "movimientos",
     foreignKeys = [
         ForeignKey(
+            entity = Negocio::class,
+            parentColumns = ["id_negocio"],
+            childColumns = ["id_negocio"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
             entity = Lote::class,
             parentColumns = ["id_lote"],
             childColumns = ["id_lote"],
@@ -22,20 +28,26 @@ import androidx.room.PrimaryKey
         )
     ],
     indices = [
+        Index(value = ["id_negocio"]),
         Index(value = ["id_lote"]),
-        Index(value = ["id_usuario"])
+        Index(value = ["id_usuario"]),
+        Index(value = ["supabase_id"], unique = true)
     ]
 )
 data class Movimiento(
     @PrimaryKey(autoGenerate = true)
     val id_movimiento: Long = 0,
+    val supabase_id: String = "",
+    val id_negocio: Long = 0,
     val id_lote: Long? = null,
-    val id_usuario: Long,
+    val id_usuario: Long, // Quién registró el movimiento (auditoría)
     val tipo_movimiento: TipoMovimiento,
     val cantidad: Int,
     val precio_venta_total: Double? = null,
     val motivo: String,
-    val fecha_movimiento: Long // timestamp
+    val fecha_movimiento: Long, // timestamp
+    val updated_at: Long = System.currentTimeMillis(),
+    val sync_status: String = "SYNCED"
 )
 
 enum class TipoMovimiento {

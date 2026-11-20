@@ -17,6 +17,7 @@ import com.example.inventary.ui.sales.CartItem
 import com.example.inventary.ui.sales.ReceiptItem
 import com.example.inventary.ui.sales.VentaReceipt
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 
 class SalesRepository(
     private val database: InventaryDatabase,
@@ -27,13 +28,14 @@ class SalesRepository(
     private val sessionManager: SessionManager
 ) {
     val loggedInUserId: Flow<Long?> = sessionManager.loggedInUserId
+    val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
 
-    fun getAvailableProducts(userId: Long): Flow<List<ProductoConStock>> {
-        return productoDao.getProductosConStock(userId)
+    fun getAvailableProducts(negocioId: Long): Flow<List<ProductoConStock>> {
+        return productoDao.getProductosConStock(negocioId)
     }
 
-    fun getSalesHistory(userId: Long): Flow<List<Venta>> {
-        return ventaDao.getVentasPorUsuario(userId)
+    fun getSalesHistory(negocioId: Long): Flow<List<Venta>> {
+        return ventaDao.getVentasPorNegocio(negocioId)
     }
 
     suspend fun getHistoricalSaleDetails(idVenta: Long): List<DetalleVentaConProducto> {
@@ -46,13 +48,17 @@ class SalesRepository(
      * Registra Venta, Detalles de Venta, y Movimientos de SALIDA en una única transacción atómica.
      */
     suspend fun processCheckout(
-        userId: Long,
         itemsToSell: List<CartItem>,
         metodoPago: String,
         montoRecibido: Double?,
         notas: String?
     ): Result<VentaReceipt> {
         return runCatching {
+            val negocioId = sessionManager.activeNegocioId.first()
+                ?: throw IllegalStateException("No hay un negocio activo seleccionado")
+            val userId = sessionManager.loggedInUserId.first()
+                ?: throw IllegalStateException("No hay sesión de usuario activa")
+
             if (itemsToSell.isEmpty()) {
                 throw IllegalStateException("El carrito de ventas está vacío")
             }
@@ -78,90 +84,95 @@ class SalesRepository(
                 var costoTotalAcumulado = 0.0
                 val detallesToInsert = mutableListOf<DetalleVenta>()
                 val receiptItems = mutableListOf<ReceiptItem>()
-
-                // 2. Pre-cálculo de deducciones por lotes FEFO
-                val lotesToUpdate = mutableListOf<com.example.inventary.data.entity.Lote>()
                 val movimientosToInsert = mutableListOf<Movimiento>()
 
+                // 2. Deducir existencias lote por lote bajo FEFO
                 for (item in itemsToSell) {
-                    var remainingToDeduct = item.cantidad
-                    val lotes = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
+                    var restantePorDescontar = item.cantidad
+                    val lotesDisponibles = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
+                    var subtotalProducto = 0.0
 
-                    for (lote in lotes) {
-                        if (remainingToDeduct <= 0) break
-                        val take = minOf(remainingToDeduct, lote.cantidad_actual)
-                        val updatedLote = lote.copy(cantidad_actual = lote.cantidad_actual - take)
-                        lotesToUpdate.add(updatedLote)
+                    for (lote in lotesDisponibles) {
+                        if (restantePorDescontar <= 0) break
 
-                        costoTotalAcumulado += (take * lote.costo_unitario)
+                        val unidadesADescontar = minOf(restantePorDescontar, lote.cantidad_actual)
+                        val nuevoStockLote = lote.cantidad_actual - unidadesADescontar
+                        val subtotalLote = unidadesADescontar * item.producto.precio_venta
 
+                        // Actualizar Lote en memoria para guardarlo
+                        lote.let {
+                            val updatedLote = it.copy(cantidad_actual = nuevoStockLote)
+                            loteDao.updateLote(updatedLote)
+                        }
+
+                        // Preparar detalle de venta (con costo unitario histórico capturado)
                         detallesToInsert.add(
                             DetalleVenta(
-                                id_venta = 0, // se asignará con el id_venta generado
+                                id_venta = 0, // Se actualizará al generar id_venta
                                 id_producto = item.producto.id_producto,
                                 id_lote = lote.id_lote,
-                                cantidad = take,
-                                precio_unitario = item.precioUnitario,
+                                cantidad = unidadesADescontar,
+                                precio_unitario = item.producto.precio_venta,
                                 costo_unitario = lote.costo_unitario,
-                                subtotal = take * item.precioUnitario
+                                subtotal = subtotalLote
                             )
                         )
 
+                        // Preparar movimiento de salida para auditoría
                         movimientosToInsert.add(
                             Movimiento(
+                                id_negocio = negocioId,
                                 id_lote = lote.id_lote,
                                 id_usuario = userId,
                                 tipo_movimiento = TipoMovimiento.SALIDA,
-                                cantidad = take,
-                                precio_venta_total = take * item.precioUnitario,
+                                cantidad = unidadesADescontar,
+                                precio_venta_total = subtotalLote,
                                 motivo = "Venta POS",
                                 fecha_movimiento = timestamp
                             )
                         )
 
-                        remainingToDeduct -= take
+                        costoTotalAcumulado += (unidadesADescontar * lote.costo_unitario)
+                        subtotalProducto += subtotalLote
+                        restantePorDescontar -= unidadesADescontar
                     }
 
                     receiptItems.add(
                         ReceiptItem(
                             productoNombre = item.producto.nombre,
                             cantidad = item.cantidad,
-                            precioUnitario = item.precioUnitario,
-                            subtotal = item.subtotal
+                            precioUnitario = item.producto.precio_venta,
+                            subtotal = subtotalProducto
                         )
                     )
                 }
 
-                // 3. Insertar la cabecera de la Venta
-                val cambioCalculado = if (metodoPago == "EFECTIVO" && montoRecibido != null) {
+                // 3. Insertar Cabecera de la Venta
+                val cambio = if (metodoPago == "EFECTIVO" && montoRecibido != null) {
                     (montoRecibido - totalVenta).coerceAtLeast(0.0)
                 } else null
 
-                val ventaEntity = Venta(
+                val venta = Venta(
+                    id_negocio = negocioId,
                     id_usuario = userId,
                     fecha_venta = timestamp,
                     total_venta = totalVenta,
                     costo_total = costoTotalAcumulado,
                     metodo_pago = metodoPago,
                     monto_recibido = montoRecibido,
-                    cambio = cambioCalculado,
-                    notas = notas?.ifBlank { null }
+                    cambio = cambio,
+                    notas = notas
                 )
-                val generatedVentaId = ventaDao.insertVenta(ventaEntity)
+                val generatedVentaId = ventaDao.insertVenta(venta)
 
                 // 4. Actualizar id_venta en los detalles y en los movimientos e insertarlos
-                val finalizedDetalles = detallesToInsert.map { it.copy(id_venta = generatedVentaId) }
-                ventaDao.insertDetalles(finalizedDetalles)
-
-                for (lote in lotesToUpdate) {
-                    loteDao.updateLote(lote)
-                }
+                val finalDetalles = detallesToInsert.map { it.copy(id_venta = generatedVentaId) }
+                ventaDao.insertDetalles(finalDetalles)
 
                 for (movimiento in movimientosToInsert) {
                     movimientoDao.insertMovimiento(movimiento.copy(motivo = "Venta POS #$generatedVentaId"))
                 }
 
-                // 5. Devolver recibo
                 VentaReceipt(
                     idVenta = generatedVentaId,
                     fecha = timestamp,
@@ -170,11 +181,10 @@ class SalesRepository(
                     costoTotal = costoTotalAcumulado,
                     metodoPago = metodoPago,
                     montoRecibido = montoRecibido,
-                    cambio = cambioCalculado,
+                    cambio = cambio,
                     notas = notas
                 )
             }
         }
     }
 }
-

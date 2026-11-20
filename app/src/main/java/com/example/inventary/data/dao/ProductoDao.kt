@@ -29,18 +29,21 @@ interface ProductoDao {
     @Query("SELECT * FROM productos WHERE id_producto = :id AND activo = 1 LIMIT 1")
     suspend fun getProductoById(id: Long): Producto?
 
-    @Query("SELECT * FROM productos WHERE id_usuario = :idUsuario AND codigo_barras = :codigo AND activo = 1 LIMIT 1")
-    suspend fun getProductoByBarcode(idUsuario: Long, codigo: String): Producto?
+    @Query("SELECT * FROM productos WHERE supabase_id = :supabaseId LIMIT 1")
+    suspend fun getProductoBySupabaseId(supabaseId: String): Producto?
 
-    @Query("SELECT * FROM productos WHERE id_usuario = :idUsuario AND activo = 1")
-    fun getAllProductos(idUsuario: Long): Flow<List<Producto>>
+    @Query("SELECT * FROM productos WHERE id_negocio = :idNegocio AND codigo_barras = :codigo AND activo = 1 LIMIT 1")
+    suspend fun getProductoByBarcode(idNegocio: Long, codigo: String): Producto?
+
+    @Query("SELECT * FROM productos WHERE id_negocio = :idNegocio AND activo = 1")
+    fun getAllProductos(idNegocio: Long): Flow<List<Producto>>
 
     @Query("""
         SELECT p.*, COALESCE(SUM(l.cantidad_actual), 0) AS stockTotal 
         FROM productos p 
         LEFT JOIN lotes l ON p.id_producto = l.id_producto 
-        WHERE p.id_usuario = :idUsuario AND p.activo = 1
+        WHERE p.id_negocio = :idNegocio AND p.activo = 1
         GROUP BY p.id_producto
     """)
-    fun getProductosConStock(idUsuario: Long): Flow<List<ProductoConStock>>
+    fun getProductosConStock(idNegocio: Long): Flow<List<ProductoConStock>>
 }

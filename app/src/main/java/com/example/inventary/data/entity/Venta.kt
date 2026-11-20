@@ -9,26 +9,38 @@ import androidx.room.PrimaryKey
     tableName = "ventas",
     foreignKeys = [
         ForeignKey(
+            entity = Negocio::class,
+            parentColumns = ["id_negocio"],
+            childColumns = ["id_negocio"],
+            onDelete = ForeignKey.CASCADE
+        ),
+        ForeignKey(
             entity = Usuario::class,
             parentColumns = ["id_usuario"],
             childColumns = ["id_usuario"],
-            onDelete = ForeignKey.CASCADE
+            onDelete = ForeignKey.RESTRICT
         )
     ],
     indices = [
+        Index(value = ["id_negocio"]),
         Index(value = ["id_usuario"]),
-        Index(value = ["fecha_venta"])
+        Index(value = ["fecha_venta"]),
+        Index(value = ["supabase_id"], unique = true)
     ]
 )
 data class Venta(
     @PrimaryKey(autoGenerate = true)
     val id_venta: Long = 0,
-    val id_usuario: Long,
+    val supabase_id: String = "",
+    val id_negocio: Long,
+    val id_usuario: Long, // Quién realizó la venta (auditoría / cajero)
     val fecha_venta: Long, // timestamp en ms
     val total_venta: Double,
-    val costo_total: Double, // Costo acumulado histórico de los lotes para calcular margen/utilidad
+    val costo_total: Double,
     val metodo_pago: String, // "EFECTIVO", "TARJETA", "TRANSFERENCIA"
     val monto_recibido: Double? = null,
     val cambio: Double? = null,
-    val notas: String? = null
+    val notas: String? = null,
+    val updated_at: Long = System.currentTimeMillis(),
+    val sync_status: String = "SYNCED"
 )

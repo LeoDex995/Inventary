@@ -44,6 +44,12 @@ class InventoryViewModel(
         .flatMapLatest { userId -> repository.getUsuarioByIdFlow(userId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val activeNegocioNombre: StateFlow<String?> = repository.activeNegocioNombre
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val activeNegocioRol: StateFlow<String?> = repository.activeNegocioRol
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     val searchQueryProductos = MutableStateFlow("")
     val searchQueryLotes = MutableStateFlow("")
 
@@ -52,15 +58,15 @@ class InventoryViewModel(
 
     // Flujo base sin filtrar para métricas y KPIs
     @OptIn(ExperimentalCoroutinesApi::class)
-    val baseProductosConStock: StateFlow<List<ProductoConStock>> = repository.loggedInUserId
+    val baseProductosConStock: StateFlow<List<ProductoConStock>> = repository.activeNegocioId
         .filterNotNull()
-        .flatMapLatest { userId -> repository.getProductosConStock(userId) }
+        .flatMapLatest { negocioId -> repository.getProductosConStock(negocioId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val baseLotesConProducto: StateFlow<List<LoteConProducto>> = repository.loggedInUserId
+    val baseLotesConProducto: StateFlow<List<LoteConProducto>> = repository.activeNegocioId
         .filterNotNull()
-        .flatMapLatest { userId -> repository.getLotesConProductoFEFO(userId) }
+        .flatMapLatest { negocioId -> repository.getLotesConProductoFEFO(negocioId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Flujo reactivo filtrado de Productos (Búsqueda + Chip Filter)

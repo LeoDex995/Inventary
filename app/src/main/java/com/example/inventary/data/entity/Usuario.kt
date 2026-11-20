@@ -17,5 +17,7 @@ data class Usuario(
     val supabase_uid: String? = null,
     val nombre_usuario: String,
     val correo: String,
-    val password_hash: String = ""
+    val password_hash: String = "",
+    val avatar_url: String? = null,
+    val updated_at: Long = System.currentTimeMillis()
 )
