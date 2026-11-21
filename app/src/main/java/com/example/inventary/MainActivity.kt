@@ -53,6 +53,7 @@ import com.example.inventary.ui.auth.RegisterScreen
 import com.example.inventary.ui.business.BusinessOnboardingScreen
 import com.example.inventary.ui.business.BusinessViewModel
 import com.example.inventary.ui.business.BusinessViewModelFactory
+import com.example.inventary.ui.business.TeamBusinessScreen
 import com.example.inventary.ui.inventory.*
 import com.example.inventary.ui.profile.ProfileScreen
 import com.example.inventary.ui.sales.SalesScreen
@@ -148,6 +149,7 @@ class MainActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalCurrency provides currencyInfo) {
                     val navController = rememberNavController()
                     val loggedInUserId by sessionManager.loggedInUserId.collectAsState(initial = -1L)
+                    val loggedInSupabaseUid by sessionManager.loggedInSupabaseUid.collectAsState(initial = null)
                     val activeNegocioId by sessionManager.activeNegocioId.collectAsState(initial = -1L)
                     val activeNegocioUid by sessionManager.activeNegocioUid.collectAsState(initial = null)
                     var initialStartDestination by rememberSaveable { mutableStateOf<String?>(null) }
@@ -195,6 +197,60 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // Sincronización al regresar a primer plano (ON_RESUME)
+                val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner, activeNegocioUid) {
+                    val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                        if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                            val uid = activeNegocioUid
+                            if (!uid.isNullOrBlank()) {
+                                scope.launch {
+                                    val currentNegId = sessionManager.activeNegocioId.first()
+                                    if (currentNegId != null) {
+                                        syncRepository.pushPendingChanges(currentNegId)
+                                    }
+                                    syncRepository.pullBusinessData(uid)
+                                }
+                            }
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
+
+                // Sincronización al reconectar a internet (NetworkCallback)
+                val appContext = LocalContext.current.applicationContext
+                DisposableEffect(activeNegocioUid) {
+                    val connectivityManager = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                    val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+                        override fun onAvailable(network: android.net.Network) {
+                            val uid = activeNegocioUid
+                            if (!uid.isNullOrBlank()) {
+                                scope.launch {
+                                    val currentNegId = sessionManager.activeNegocioId.first()
+                                    if (currentNegId != null) {
+                                        syncRepository.pushPendingChanges(currentNegId)
+                                    }
+                                    syncRepository.pullBusinessData(uid)
+                                }
+                            }
+                        }
+                    }
+                    val request = android.net.NetworkRequest.Builder()
+                        .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        .build()
+                    try {
+                        connectivityManager?.registerNetworkCallback(request, callback)
+                    } catch (_: Exception) {}
+                    onDispose {
+                        try {
+                            connectivityManager?.unregisterNetworkCallback(callback)
+                        } catch (_: Exception) {}
+                    }
+                }
+
                 if (initialStartDestination == null) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator()
@@ -208,7 +264,8 @@ class MainActivity : ComponentActivity() {
                     val sharedInventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                     val sharedSalesViewModel: SalesViewModel = viewModel(factory = salesFactory)
                     val sharedBusinessViewModel: BusinessViewModel = viewModel(factory = businessFactory)
-                    var showBusinessTeamDialog by rememberSaveable { mutableStateOf(false) }
+                    val activeNegocioRol by sessionManager.activeNegocioRol.collectAsState(initial = null)
+                    val canModifyStock = activeNegocioRol?.uppercase() != "VISITANTE"
 
                     val navigateTab: (String) -> Unit = { route ->
                         if (currentRoute != route) {
@@ -436,11 +493,13 @@ class MainActivity : ComponentActivity() {
                                     NavigationDrawerItem(
                                         icon = { Icon(Icons.Filled.Groups, contentDescription = null) },
                                         label = { Text("Equipo y Negocio") },
-                                        selected = false,
+                                        selected = currentRoute == "team_business",
                                         onClick = {
                                             scope.launch {
                                                 drawerState.close()
-                                                showBusinessTeamDialog = true
+                                                if (currentRoute != "team_business") {
+                                                    navController.navigate("team_business")
+                                                }
                                             }
                                         },
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
@@ -536,6 +595,7 @@ class MainActivity : ComponentActivity() {
                                     val authViewModel: AuthViewModel = viewModel(factory = authFactory)
                                     LoginScreen(
                                         viewModel = authViewModel,
+                                        sessionManager = sessionManager,
                                         onNavigateToRegister = { navController.navigate("register") },
                                         onLoginSuccess = {
                                             scope.launch {
@@ -557,6 +617,7 @@ class MainActivity : ComponentActivity() {
                                     val businessViewModel: BusinessViewModel = viewModel(factory = businessFactory)
                                     BusinessOnboardingScreen(
                                         viewModel = businessViewModel,
+                                        monedaDao = database.monedaDao(),
                                         onLogout = {
                                             scope.launch {
                                                 authRepository.logout()
@@ -589,8 +650,14 @@ class MainActivity : ComponentActivity() {
                                         onOpenDrawer = { scope.launch { drawerState.open() } },
                                         onNavigateToInventory = { navigateTab("inventory") },
                                         onNavigateToLotes = { navigateTab("lotes") },
-                                        onNavigateToAddProduct = { navController.navigate("add_product") },
-                                        onNavigateToAddLote = { navController.navigate("add_lote") },
+                                        onNavigateToAddProduct = {
+                                            if (canModifyStock) navController.navigate("add_product")
+                                            else Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                        },
+                                        onNavigateToAddLote = {
+                                            if (canModifyStock) navController.navigate("add_lote")
+                                            else Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                        },
                                         onNavigateToSales = { navigateTab("sales") },
                                         onNavigateToStatistics = { navController.navigate("statistics") },
                                         onNavigateToScanner = { navController.navigate("scanner/home") },
@@ -600,7 +667,10 @@ class MainActivity : ComponentActivity() {
                                 composable("inventory") {
                                     InventoryScreen(
                                         viewModel = sharedInventoryViewModel,
-                                        onNavigateToAddProduct = { navController.navigate("add_product") },
+                                        onNavigateToAddProduct = {
+                                            if (canModifyStock) navController.navigate("add_product")
+                                            else Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                        },
                                         onNavigateToProductDetail = { id -> navController.navigate("product_detail/$id") },
                                         onNavigateToScanner = { navController.navigate("scanner/inventory") },
                                         onOpenDrawer = { scope.launch { drawerState.open() } }
@@ -609,7 +679,10 @@ class MainActivity : ComponentActivity() {
                                 composable("lotes") {
                                     LotesScreen(
                                         viewModel = sharedInventoryViewModel,
-                                        onNavigateToAddLote = { navController.navigate("add_lote") },
+                                        onNavigateToAddLote = {
+                                            if (canModifyStock) navController.navigate("add_lote")
+                                            else Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                        },
                                         onNavigateToLoteDetail = { id -> navController.navigate("lote_detail/$id") },
                                         onOpenDrawer = { scope.launch { drawerState.open() } }
                                     )
@@ -624,7 +697,8 @@ class MainActivity : ComponentActivity() {
                                         scannedBarcode = scannedBarcode,
                                         onClearScannedBarcode = {
                                             backStackEntry.savedStateHandle.remove<String>("scanned_barcode")
-                                        }
+                                        },
+                                        canModifyStock = canModifyStock
                                     )
                                 }
                                 composable("statistics") {
@@ -736,16 +810,26 @@ class MainActivity : ComponentActivity() {
                                                         val currentNegId = sessionManager.activeNegocioId.first() ?: 0L
                                                         val prod = database.productoDao().getProductoByBarcode(currentNegId, code.trim())
                                                         if (prod != null) {
-                                                            val added = sharedSalesViewModel.agregarProductoAlCarrito(prod, 1)
-                                                            navController.popBackStack()
-                                                            navigateTab("sales")
-                                                            val msg = if (added) "Producto '${prod.nombre}' añadido al carrito" else "Producto encontrado pero sin stock disponible"
-                                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                            if (canModifyStock) {
+                                                                val added = sharedSalesViewModel.agregarProductoAlCarrito(prod, 1)
+                                                                navController.popBackStack()
+                                                                navigateTab("sales")
+                                                                val msg = if (added) "Producto '${prod.nombre}' añadido al carrito" else "Producto encontrado pero sin stock disponible"
+                                                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                            } else {
+                                                                navController.popBackStack()
+                                                                navController.navigate("product_detail/${prod.id_producto}")
+                                                                Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                                            }
                                                         } else {
                                                             navController.popBackStack()
-                                                            navController.navigate("add_product")
-                                                            navController.currentBackStackEntry?.savedStateHandle?.set("scanned_barcode", code.trim())
-                                                            Toast.makeText(context, "Código no registrado. Puedes crear el producto ahora.", Toast.LENGTH_LONG).show()
+                                                            if (canModifyStock) {
+                                                                navController.navigate("add_product")
+                                                                navController.currentBackStackEntry?.savedStateHandle?.set("scanned_barcode", code.trim())
+                                                                Toast.makeText(context, "Código no registrado. Puedes crear el producto ahora.", Toast.LENGTH_LONG).show()
+                                                            } else {
+                                                                Toast.makeText(context, "Código no registrado en el inventario.", Toast.LENGTH_SHORT).show()
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -760,7 +844,13 @@ class MainActivity : ComponentActivity() {
                                     ProfileScreen(
                                         inventoryViewModel = sharedInventoryViewModel,
                                         authViewModel = authViewModel,
-                                        onNavigateBack = { navController.popBackStack() }
+                                        businessViewModel = sharedBusinessViewModel,
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onNavigateToLogin = {
+                                            navController.navigate("login") {
+                                                popUpTo(0) { inclusive = true }
+                                            }
+                                        }
                                     )
                                 }
                                 composable("settings") {
@@ -771,243 +861,24 @@ class MainActivity : ComponentActivity() {
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
+                                composable("team_business") {
+                                    TeamBusinessScreen(
+                                        businessViewModel = sharedBusinessViewModel,
+                                        currentUserId = loggedInSupabaseUid,
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onBusinessDeletedOrLeft = {
+                                            navController.navigate("business_onboarding") {
+                                                popUpTo("home") { inclusive = true }
+                                            }
+                                        }
+                                    )
+                                }
                             }
                         }
-                    }
-
-                    if (showBusinessTeamDialog) {
-                        BusinessTeamDialog(
-                            businessViewModel = sharedBusinessViewModel,
-                            onDismiss = { showBusinessTeamDialog = false }
-                        )
                     }
                 }
             }
         }
     }
 }
-}
-
-@Composable
-fun BusinessTeamDialog(
-    businessViewModel: BusinessViewModel,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    val activeNombre by businessViewModel.activeNegocioNombre.collectAsState()
-    val activeRol by businessViewModel.activeNegocioRol.collectAsState()
-    val activeCodigo by businessViewModel.activeNegocioCodigo.collectAsState()
-    val canManage by businessViewModel.canManageBusiness.collectAsState()
-    val miembros by businessViewModel.miembros.collectAsState()
-    val isLoading by businessViewModel.isLoadingMiembros.collectAsState()
-
-    var showRegenerateConfirm by remember { mutableStateOf(false) }
-    var memberToRemove by remember { mutableStateOf<MiembroDetalleRemote?>(null) }
-
-    LaunchedEffect(Unit) {
-        businessViewModel.cargarMiembros()
-    }
-
-    if (showRegenerateConfirm) {
-        AlertDialog(
-            onDismissRequest = { showRegenerateConfirm = false },
-            icon = { Icon(Icons.Filled.Refresh, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("¿Regenerar Código?") },
-            text = { Text("El código anterior dejará de funcionar para nuevos ingresos. Los miembros actuales conservarán su acceso.") },
-            confirmButton = {
-                Button(onClick = {
-                    showRegenerateConfirm = false
-                    businessViewModel.regenerarCodigoInvitacion { nuevoCodigo ->
-                        Toast.makeText(context, "Nuevo código: $nuevoCodigo", Toast.LENGTH_LONG).show()
-                    }
-                }) {
-                    Text("Regenerar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRegenerateConfirm = false }) {
-                    Text("Cancelar")
-                }
-            }
-        )
-    }
-
-    memberToRemove?.let { miembro ->
-        AlertDialog(
-            onDismissRequest = { memberToRemove = null },
-            icon = { Icon(Icons.Filled.PersonRemove, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("¿Expulsar Miembro?") },
-            text = { Text("¿Estás seguro de que deseas retirar a '${miembro.perfil?.nombre_usuario ?: miembro.perfil?.correo ?: "este usuario"}' del negocio?") },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        businessViewModel.eliminarMiembro(miembro) {
-                            Toast.makeText(context, "Miembro retirado", Toast.LENGTH_SHORT).show()
-                        }
-                        memberToRemove = null
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                ) {
-                    Text("Expulsar")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { memberToRemove = null }) {
-                    Text("Cancelar")
-                }
-            }
-        )
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Groups, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.width(10.dp))
-                Column {
-                    Text(activeNombre ?: "Mi Negocio", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text("Rol: ${(activeRol ?: "MIEMBRO").uppercase()}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                }
-            }
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Tarjeta de Código de Invitación
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Código de Invitación", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                text = activeCodigo ?: "---",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Row {
-                            IconButton(
-                                onClick = {
-                                    activeCodigo?.let { code ->
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        val clip = ClipData.newPlainText("Código de Invitación", code)
-                                        clipboard.setPrimaryClip(clip)
-                                        Toast.makeText(context, "Código copiado: $code", Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            ) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar código", tint = MaterialTheme.colorScheme.primary)
-                            }
-                            if (canManage) {
-                                IconButton(onClick = { showRegenerateConfirm = true }) {
-                                    Icon(Icons.Filled.Refresh, contentDescription = "Regenerar código", tint = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(14.dp))
-                Text("Integrantes del Equipo", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-
-                if (isLoading) {
-                    Box(Modifier.fillMaxWidth().height(100.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                    }
-                } else if (miembros.isEmpty()) {
-                    Box(Modifier.fillMaxWidth().height(80.dp), contentAlignment = Alignment.Center) {
-                        Text("No se pudo cargar la lista de miembros", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(max = 240.dp)
-                            .verticalScroll(rememberScrollState())
-                    ) {
-                        miembros.forEach { m ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = (m.perfil?.nombre_usuario?.take(1) ?: m.rol.take(1)).uppercase(),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = m.perfil?.nombre_usuario ?: "Usuario",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                    Text(
-                                        text = m.perfil?.correo ?: "",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = when (m.rol.uppercase()) {
-                                        "PROPIETARIO" -> MaterialTheme.colorScheme.primaryContainer
-                                        "ADMIN" -> MaterialTheme.colorScheme.secondaryContainer
-                                        else -> MaterialTheme.colorScheme.surfaceVariant
-                                    }
-                                ) {
-                                    Text(
-                                        text = m.rol.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                if (canManage && m.rol.uppercase() != "PROPIETARIO") {
-                                    IconButton(
-                                        onClick = { memberToRemove = m },
-                                        modifier = Modifier.size(32.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.PersonRemove,
-                                            contentDescription = "Expulsar",
-                                            modifier = Modifier.size(18.dp),
-                                            tint = MaterialTheme.colorScheme.error
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cerrar")
-            }
-        }
-    )
 }

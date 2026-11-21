@@ -21,16 +21,24 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 
 @Composable
 fun LoginScreen(
     viewModel: AuthViewModel,
+    sessionManager: com.example.inventary.data.SessionManager? = null,
     onNavigateToRegister: () -> Unit,
     onLoginSuccess: () -> Unit
 ) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val savedEmail by viewModel.savedEmail.collectAsStateWithLifecycle()
     val savedRememberMe by viewModel.rememberMe.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+
+    val pendingNotice by sessionManager?.pendingAccountDeletionNotice?.collectAsStateWithLifecycle(initialValue = false)
+        ?: remember { mutableStateOf(false) }
+    val reactivatedNotice by sessionManager?.accountReactivatedNotice?.collectAsStateWithLifecycle(initialValue = false)
+        ?: remember { mutableStateOf(false) }
 
     var correo by rememberSaveable { mutableStateOf("") }
     var contrasena by rememberSaveable { mutableStateOf("") }
@@ -39,6 +47,50 @@ fun LoginScreen(
     var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var showResetPasswordDialog by rememberSaveable { mutableStateOf(false) }
     var resetEmail by rememberSaveable { mutableStateOf("") }
+
+    if (pendingNotice) {
+        AlertDialog(
+            onDismissRequest = {
+                scope.launch { sessionManager?.setPendingAccountDeletionNotice(false) }
+            },
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text("Proceso de Eliminación de Cuenta") },
+            text = {
+                Text("La cuenta entrará en un proceso de 30 días para su eliminación, inicia sesión dentro de ese periodo para cancelar la eliminación.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch { sessionManager?.setPendingAccountDeletionNotice(false) }
+                    }
+                ) {
+                    Text("Entendido")
+                }
+            }
+        )
+    }
+
+    if (reactivatedNotice) {
+        AlertDialog(
+            onDismissRequest = {
+                scope.launch { sessionManager?.setAccountReactivatedNotice(false) }
+            },
+            icon = { Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("¡Cuenta Reactivada!") },
+            text = {
+                Text("Tu cuenta estaba programada para eliminación, pero al iniciar sesión el proceso ha sido cancelado exitosamente.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        scope.launch { sessionManager?.setAccountReactivatedNotice(false) }
+                    }
+                ) {
+                    Text("Aceptar")
+                }
+            }
+        )
+    }
 
     LaunchedEffect(savedEmail, savedRememberMe) {
         if (!initializedFromPrefs && savedEmail.isNotEmpty()) {
@@ -165,7 +217,10 @@ fun LoginScreen(
 
                     OutlinedTextField(
                         value = correo,
-                        onValueChange = { correo = it },
+                        onValueChange = { 
+                            correo = it
+                            viewModel.clearError()
+                        },
                         label = { Text("Correo Electrónico") },
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
@@ -175,7 +230,10 @@ fun LoginScreen(
 
                     OutlinedTextField(
                         value = contrasena,
-                        onValueChange = { contrasena = it },
+                        onValueChange = { 
+                            contrasena = it
+                            viewModel.clearError()
+                        },
                         label = { Text("Contraseña") },
                         modifier = Modifier.fillMaxWidth(),
                         leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },

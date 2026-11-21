@@ -38,6 +38,8 @@ fun ProductDetailScreen(
     val productoConStock = productos.find { it.producto.id_producto == productoId }
     val canManageDestructiveActions by viewModel.canManageDestructiveActions.collectAsStateWithLifecycle()
 
+    val canModifyStock by viewModel.canModifyStock.collectAsStateWithLifecycle()
+
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
 
@@ -76,33 +78,35 @@ fun ProductDetailScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { onNavigateToEdit(productoId) }) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Editar")
-                    }
-                    IconButton(onClick = { showMenu = !showMenu }) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Opciones")
-                    }
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Editar") },
-                            leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
-                            onClick = {
-                                showMenu = false
-                                onNavigateToEdit(productoId)
-                            }
-                        )
-                        if (canManageDestructiveActions) {
+                    if (canModifyStock) {
+                        IconButton(onClick = { onNavigateToEdit(productoId) }) {
+                            Icon(Icons.Filled.Edit, contentDescription = "Editar")
+                        }
+                        IconButton(onClick = { showMenu = !showMenu }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Opciones")
+                        }
+                        DropdownMenu(
+                            expanded = showMenu,
+                            onDismissRequest = { showMenu = false }
+                        ) {
                             DropdownMenuItem(
-                                text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
-                                leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                text = { Text("Editar") },
+                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
-                                    showDeleteConfirmDialog = true
+                                    onNavigateToEdit(productoId)
                                 }
                             )
+                            if (canManageDestructiveActions) {
+                                DropdownMenuItem(
+                                    text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
+                                    leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                                    onClick = {
+                                        showMenu = false
+                                        showDeleteConfirmDialog = true
+                                    }
+                                )
+                            }
                         }
                     }
                 },

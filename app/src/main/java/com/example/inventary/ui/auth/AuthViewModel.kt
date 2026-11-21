@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.inventary.data.repository.AuthRepository
+import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.exceptions.HttpRequestException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,12 +32,44 @@ class AuthViewModel(
     )
 
     private fun parseAuthError(e: Throwable): String {
+        android.util.Log.e("AuthViewModel", "Authentication error", e)
         val msg = e.message.orEmpty()
+        val cause = e.cause
+
+        if (e is AuthRestException) {
+            val status = e.response.status.value
+            return when {
+                status == 429 || msg.contains("rate_limit", ignoreCase = true) || e.errorDescription.contains("rate_limit", ignoreCase = true) ->
+                    "Demasiados intentos fallidos. Espera unos segundos e intenta nuevamente."
+                status == 400 || msg.contains("invalid_credentials", ignoreCase = true) || e.errorDescription.contains("invalid login credentials", ignoreCase = true) ->
+                    "Correo o contraseña incorrectos."
+                msg.contains("Email not confirmed", ignoreCase = true) ->
+                    "Debes confirmar tu correo electrónico antes de ingresar. Revisa tu bandeja de entrada."
+                msg.contains("User already registered", ignoreCase = true) ->
+                    "El correo ya se encuentra registrado."
+                else -> e.errorDescription.ifBlank { e.message.orEmpty() }.ifBlank { "Error de autenticación ($status)." }
+            }
+        }
+
+        val isNetwork = e is java.net.UnknownHostException ||
+                e is java.net.ConnectException ||
+                e is java.net.SocketTimeoutException ||
+                e is java.net.NoRouteToHostException ||
+                cause is java.net.UnknownHostException ||
+                cause is java.net.ConnectException ||
+                cause is java.net.SocketTimeoutException ||
+                cause is java.net.NoRouteToHostException ||
+                (e is HttpRequestException && (cause is java.io.IOException || msg.contains("Unable to resolve host", ignoreCase = true) || msg.contains("Failed to connect", ignoreCase = true)))
+
+        if (isNetwork) {
+            return "Sin conexión a internet. Verifica tu red y vuelve a intentarlo."
+        }
+
         return when {
-            e is HttpRequestException || msg.contains("ConnectException", ignoreCase = true) || msg.contains("timeout", ignoreCase = true) ->
-                "Error de conexión. Verifica tu acceso a Internet."
-            msg.contains("Invalid login credentials", ignoreCase = true) ->
+            msg.contains("Invalid login credentials", ignoreCase = true) || msg.contains("invalid_credentials", ignoreCase = true) ->
                 "Correo o contraseña incorrectos."
+            msg.contains("over_email_send_rate_limit", ignoreCase = true) || msg.contains("rate_limit", ignoreCase = true) ->
+                "Demasiados intentos fallidos. Espera unos segundos e intenta nuevamente."
             msg.contains("User already registered", ignoreCase = true) ->
                 "El correo ya se encuentra registrado."
             msg.contains("Email not confirmed", ignoreCase = true) ->
@@ -45,9 +78,13 @@ class AuthViewModel(
                 "La contraseña debe tener al menos 6 caracteres."
             msg.contains("invalid email", ignoreCase = true) ->
                 "El formato del correo electrónico no es válido."
-            msg.contains("over_email_send_rate_limit", ignoreCase = true) ->
-                "Has superado el límite de intentos. Espera unos minutos antes de volver a intentar."
             else -> e.localizedMessage ?: "Ocurrió un error inesperado al autenticar."
+        }
+    }
+
+    fun clearError() {
+        if (_authState.value is AuthState.Error) {
+            _authState.value = AuthState.Idle
         }
     }
 
@@ -105,6 +142,50 @@ class AuthViewModel(
                 onResult(true, null)
             }.onFailure { e ->
                 onResult(false, e.localizedMessage ?: "Error al subir la imagen")
+            }
+        }
+    }
+
+    fun uploadCover(userId: Long, imageBytes: ByteArray, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.uploadCover(userId, imageBytes)
+            result.onSuccess {
+                onResult(true, null)
+            }.onFailure { e ->
+                onResult(false, e.localizedMessage ?: "Error al subir portada")
+            }
+        }
+    }
+
+    fun updateDescripcion(userId: Long, nuevaDescripcion: String, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.updateDescripcion(userId, nuevaDescripcion)
+            result.onSuccess {
+                onResult(true, null)
+            }.onFailure { e ->
+                onResult(false, e.localizedMessage ?: "Error al actualizar descripción")
+            }
+        }
+    }
+
+    fun solicitarEliminacionCuenta(onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.solicitarEliminacionCuenta()
+            result.onSuccess {
+                onResult(true, null)
+            }.onFailure { e ->
+                onResult(false, e.localizedMessage ?: "Error al solicitar eliminación")
+            }
+        }
+    }
+
+    fun cancelarEliminacionCuenta(onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.cancelarEliminacionCuenta()
+            result.onSuccess {
+                onResult(true, null)
+            }.onFailure { e ->
+                onResult(false, e.localizedMessage ?: "Error al cancelar eliminación")
             }
         }
     }

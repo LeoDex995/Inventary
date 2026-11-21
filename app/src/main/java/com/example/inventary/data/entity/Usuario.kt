@@ -19,5 +19,10 @@ data class Usuario(
     val correo: String,
     val password_hash: String = "",
     val avatar_url: String? = null,
+    val portada_url: String? = null,
+    val descripcion: String? = null,
+    val activo: Boolean = true,
+    val eliminacion_solicitada_en: Long? = null,
+    val eliminacion_programada_para: Long? = null,
     val updated_at: Long = System.currentTimeMillis()
 )

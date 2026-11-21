@@ -43,7 +43,7 @@ interface NegocioDao {
                n.propietario_supabase_id, n.logo_url, m.rol
         FROM negocios n
         INNER JOIN miembros_negocio m ON n.id_negocio = m.id_negocio
-        WHERE m.id_usuario = :idUsuario AND m.activo = 1 AND n.activo = 1
+        WHERE m.id_usuario = :idUsuario AND m.activo = 1 AND n.activo = 1 AND n.eliminado = 0
     """)
     fun getNegociosPorUsuario(idUsuario: Long): Flow<List<NegocioConRol>>
 
@@ -53,6 +53,18 @@ interface NegocioDao {
         LIMIT 1
     """)
     suspend fun getRolDeUsuario(idNegocio: Long, idUsuario: Long): String?
+
+    @Query("UPDATE negocios SET eliminado = 1, eliminado_en = :timestamp WHERE id_negocio = :idNegocio")
+    suspend fun marcarNegocioEliminado(idNegocio: Long, timestamp: Long = System.currentTimeMillis()): Int
+
+    @Query("UPDATE negocios SET nombre = :nombre, logo_url = :logoUrl WHERE id_negocio = :idNegocio")
+    suspend fun updateNegocioDatos(idNegocio: Long, nombre: String, logoUrl: String?): Int
+
+    @Query("UPDATE negocios SET propietario_supabase_id = :nuevoPropietarioSupabaseId WHERE id_negocio = :idNegocio")
+    suspend fun updatePropietario(idNegocio: Long, nuevoPropietarioSupabaseId: String): Int
+
+    @Query("UPDATE miembros_negocio SET rol = :nuevoRol WHERE id_negocio = :idNegocio AND id_usuario = :idUsuario")
+    suspend fun updateRolMiembro(idNegocio: Long, idUsuario: Long, nuevoRol: String): Int
 
     @Query("DELETE FROM negocios WHERE id_negocio = :id")
     suspend fun deleteNegocioById(id: Long): Int

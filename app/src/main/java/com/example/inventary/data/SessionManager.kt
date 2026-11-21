@@ -35,6 +35,36 @@ class SessionManager(private val context: Context) {
 
         // Preferencias de la aplicación
         val THEME_MODE = stringPreferencesKey("theme_mode")
+
+        // Notificaciones únicas del ciclo de vida de la cuenta
+        val PENDING_ACCOUNT_DELETION_NOTICE = booleanPreferencesKey("pending_account_deletion_notice")
+        val ACCOUNT_REACTIVATED_NOTICE = booleanPreferencesKey("account_reactivated_notice")
+    }
+
+    val pendingAccountDeletionNotice: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[PENDING_ACCOUNT_DELETION_NOTICE] ?: false
+    }
+
+    val accountReactivatedNotice: Flow<Boolean> = context.dataStore.data.map { preferences ->
+        preferences[ACCOUNT_REACTIVATED_NOTICE] ?: false
+    }
+
+    suspend fun setPendingAccountDeletionNotice(pending: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[PENDING_ACCOUNT_DELETION_NOTICE] = pending
+        }
+    }
+
+    suspend fun setAccountReactivatedNotice(reactivated: Boolean) {
+        context.dataStore.edit { preferences ->
+            preferences[ACCOUNT_REACTIVATED_NOTICE] = reactivated
+        }
+    }
+
+    suspend fun updateActiveNegocioRol(rol: String) {
+        context.dataStore.edit { preferences ->
+            preferences[ACTIVE_NEGOCIO_ROL] = rol
+        }
     }
 
     val loggedInUserId: Flow<Long?> = context.dataStore.data.map { preferences ->
@@ -127,6 +157,12 @@ class SessionManager(private val context: Context) {
     suspend fun updateActiveNegocioMoneda(moneda: String) {
         context.dataStore.edit { preferences ->
             preferences[ACTIVE_NEGOCIO_MONEDA] = moneda
+        }
+    }
+
+    suspend fun updateActiveNegocioNombre(nombre: String) {
+        context.dataStore.edit { preferences ->
+            preferences[ACTIVE_NEGOCIO_NOMBRE] = nombre
         }
     }
 

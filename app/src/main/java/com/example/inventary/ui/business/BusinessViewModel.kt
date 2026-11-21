@@ -78,7 +78,7 @@ class BusinessViewModel(
         }
     }
 
-    fun crearNegocio(nombre: String, onSuccess: () -> Unit) {
+    fun crearNegocio(nombre: String, monedaCodigo: String = "USD", onSuccess: () -> Unit) {
         if (nombre.isBlank()) {
             _actionState.value = BusinessActionState.Error("El nombre del negocio no puede estar vacío.")
             return
@@ -86,7 +86,7 @@ class BusinessViewModel(
 
         viewModelScope.launch {
             _actionState.value = BusinessActionState.Loading
-            val result = repository.crearNegocio(nombre.trim())
+            val result = repository.crearNegocio(nombre.trim(), monedaCodigo = monedaCodigo)
             result.onSuccess { negocio ->
                 _actionState.value = BusinessActionState.Success("Negocio '${negocio.nombre}' creado exitosamente.")
                 onSuccess()
@@ -158,6 +158,84 @@ class BusinessViewModel(
                 _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al cargar miembros.")
             }
             _isLoadingMiembros.value = false
+        }
+    }
+
+    fun actualizarNegocio(nuevoNombre: String, nuevoLogoUrl: String? = null, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            val id = activeNegocioId.value ?: return@launch
+            val uid = sessionManager.activeNegocioUid.first() ?: return@launch
+            _actionState.value = BusinessActionState.Loading
+            val result = repository.actualizarNegocio(id, uid, nuevoNombre, nuevoLogoUrl)
+            result.onSuccess {
+                _actionState.value = BusinessActionState.Success("Negocio actualizado correctamente.")
+                refreshBusinesses()
+                onSuccess()
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al actualizar negocio.")
+            }
+        }
+    }
+
+    fun subirLogo(byteArray: ByteArray, onComplete: (String?) -> Unit) {
+        viewModelScope.launch {
+            val uid = sessionManager.activeNegocioUid.first() ?: return@launch onComplete(null)
+            _actionState.value = BusinessActionState.Loading
+            val result = repository.subirLogoNegocio(uid, byteArray)
+            result.onSuccess { url ->
+                _actionState.value = BusinessActionState.Idle
+                onComplete(url)
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error("Error al subir logo: ${e.localizedMessage}")
+                onComplete(null)
+            }
+        }
+    }
+
+    fun eliminarNegocio(onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            val id = activeNegocioId.value ?: return@launch
+            val uid = sessionManager.activeNegocioUid.first() ?: return@launch
+            _actionState.value = BusinessActionState.Loading
+            val result = repository.eliminarNegocioLogico(id, uid)
+            result.onSuccess {
+                _actionState.value = BusinessActionState.Success("Negocio eliminado.")
+                refreshBusinesses()
+                onSuccess()
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al eliminar el negocio.")
+            }
+        }
+    }
+
+    fun cambiarRolMiembro(miembro: MiembroDetalleRemote, nuevoRol: String, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            val uid = sessionManager.activeNegocioUid.first() ?: return@launch
+            _actionState.value = BusinessActionState.Loading
+            val result = repository.cambiarRolMiembro(uid, miembro.usuario_id, nuevoRol)
+            result.onSuccess {
+                _actionState.value = BusinessActionState.Success("Rol actualizado a $nuevoRol.")
+                cargarMiembros()
+                onSuccess()
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al cambiar rol.")
+            }
+        }
+    }
+
+    fun transferirPropiedad(miembro: MiembroDetalleRemote, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            val id = activeNegocioId.value ?: return@launch
+            val uid = sessionManager.activeNegocioUid.first() ?: return@launch
+            _actionState.value = BusinessActionState.Loading
+            val result = repository.transferirPropiedad(id, uid, miembro.usuario_id)
+            result.onSuccess {
+                _actionState.value = BusinessActionState.Success("Propiedad transferida a ${miembro.perfil?.nombre_usuario ?: "el nuevo propietario"}.")
+                cargarMiembros()
+                onSuccess()
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al transferir propiedad.")
+            }
         }
     }
 

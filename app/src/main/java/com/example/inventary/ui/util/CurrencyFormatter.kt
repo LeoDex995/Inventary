@@ -1,8 +1,10 @@
 package com.example.inventary.ui.util
 
 import androidx.compose.runtime.compositionLocalOf
+import com.example.inventary.data.entity.Moneda
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
+import java.util.Currency
 import java.util.Locale
 
 data class CurrencyInfo(
@@ -32,4 +34,22 @@ fun formatMoney(amount: Double, currency: CurrencyInfo = CurrencyInfo()): String
     }
     val formatter = DecimalFormat(pattern, symbols)
     return "${currency.simbolo} ${formatter.format(amount)}"
+}
+
+/**
+ * Detecta la moneda regional por defecto del dispositivo.
+ * Si coincide con alguna moneda admitida en la base de datos, la retorna.
+ * En caso contrario, retorna "USD" (estándar global, eliminando el default rígido PEN).
+ */
+fun detectDefaultCurrencyCode(monedas: List<Moneda>): String {
+    return try {
+        val deviceCode = Currency.getInstance(Locale.getDefault())?.currencyCode
+        if (deviceCode != null && monedas.any { it.codigo_iso.equals(deviceCode, ignoreCase = true) }) {
+            deviceCode
+        } else {
+            "USD"
+        }
+    } catch (_: Exception) {
+        "USD"
+    }
 }

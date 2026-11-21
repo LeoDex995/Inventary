@@ -68,13 +68,16 @@ fun LotesScreen(
             )
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = onNavigateToAddLote,
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("Nuevo Lote") },
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary
-            )
+            val canModifyStock by viewModel.canModifyStock.collectAsStateWithLifecycle()
+            if (canModifyStock) {
+                ExtendedFloatingActionButton(
+                    onClick = onNavigateToAddLote,
+                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                    text = { Text("Nuevo Lote") },
+                    containerColor = MaterialTheme.colorScheme.secondary,
+                    contentColor = MaterialTheme.colorScheme.onSecondary
+                )
+            }
         }
     ) { padding ->
         Column(

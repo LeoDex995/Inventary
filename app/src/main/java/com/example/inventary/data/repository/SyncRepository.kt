@@ -81,6 +81,8 @@ class SyncRepository(
                 unsubscribeRealtime()
                 sessionManager.clearActiveNegocio()
                 return@runCatching
+            } else {
+                sessionManager.updateActiveNegocioRol(memberships.first().rol)
             }
         }
 
@@ -115,11 +117,18 @@ class SyncRepository(
             if (remoteNegocio != null) {
                 val local = negocioDao.getNegocioBySupabaseId(negocioUid)
                 if (local != null) {
+                    if (remoteNegocio.eliminado) {
+                        negocioDao.updateNegocio(local.copy(eliminado = true, eliminado_en = remoteNegocio.eliminado_en ?: System.currentTimeMillis()))
+                        sessionManager.clearActiveNegocio()
+                        return@runCatching
+                    }
                     negocioDao.updateNegocio(
                         local.copy(
                             nombre = remoteNegocio.nombre,
                             moneda_codigo = remoteNegocio.moneda_codigo,
-                            logo_url = remoteNegocio.logo_url
+                            logo_url = remoteNegocio.logo_url,
+                            eliminado = remoteNegocio.eliminado,
+                            eliminado_en = remoteNegocio.eliminado_en
                         )
                     )
                     sessionManager.updateActiveNegocioMoneda(remoteNegocio.moneda_codigo)
@@ -241,7 +250,8 @@ class SyncRepository(
                                 metodo_pago = dto.metodo_pago,
                                 monto_recibido = dto.monto_recibido,
                                 cambio = dto.cambio,
-                                notas = dto.notas,
+                                notas = dto.resolvedNotas,
+                                descuento = dto.descuento,
                                 updated_at = System.currentTimeMillis(),
                                 sync_status = "SYNCED"
                             )
@@ -261,7 +271,8 @@ class SyncRepository(
                             metodo_pago = dto.metodo_pago,
                             monto_recibido = dto.monto_recibido,
                             cambio = dto.cambio,
-                            notas = dto.notas,
+                            notas = dto.resolvedNotas,
+                            descuento = dto.descuento,
                             updated_at = System.currentTimeMillis(),
                             sync_status = "SYNCED"
                         )
@@ -489,7 +500,8 @@ class SyncRepository(
             metodo_pago = venta.metodo_pago,
             monto_recibido = venta.monto_recibido,
             cambio = venta.cambio,
-            notas = venta.notas
+            notas = venta.notas,
+            descuento = venta.descuento
         )
         supabase.postgrest["ventas"].upsert(ventaDto)
 
@@ -557,15 +569,21 @@ class SyncRepository(
                 channel.subscribe()
 
                 changesFlow.collect {
-                    // Refrescar datos en segundo plano agrupados con debounce de 600ms
+                    // Refrescar datos en segundo plano agrupados con debounce de 500ms (SYNC-03)
                     realtimeSyncJob?.cancel()
                     realtimeSyncJob = scope.launch {
-                        delay(600)
+                        delay(500)
                         syncDownBusiness(negocioUid)
                     }
                 }
+            }.onFailure {
+                android.util.Log.e("SyncRepository", "Error en startRealtimeSubscription", it)
             }
         }
+    }
+
+    suspend fun pullBusinessData(negocioUid: String) {
+        syncDownBusiness(negocioUid)
     }
 
     /**

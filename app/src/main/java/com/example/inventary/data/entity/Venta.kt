@@ -43,6 +43,7 @@ data class Venta(
     val monto_recibido: Double? = null,
     val cambio: Double? = null,
     val notas: String? = null,
+    val descuento: Double = 0.0,
     val updated_at: Long = System.currentTimeMillis(),
     val sync_status: String = "SYNCED"
 )

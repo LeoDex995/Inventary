@@ -51,5 +51,5 @@ data class Movimiento(
 )
 
 enum class TipoMovimiento {
-    ENTRADA, SALIDA
+    ENTRADA, SALIDA, MERMA
 }

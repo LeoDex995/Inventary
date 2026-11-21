@@ -342,6 +342,7 @@ class SalesViewModel(
         metodoPago: String,
         montoRecibido: Double?,
         notas: String?,
+        descuento: Double = 0.0,
         onComplete: (Boolean, String?) -> Unit
     ) {
         val currentUserId = userId.value
@@ -361,7 +362,7 @@ class SalesViewModel(
             return
         }
 
-        val totalVenta = itemsToSell.sumOf { it.subtotal }
+        val totalVenta = (itemsToSell.sumOf { it.subtotal } - descuento).coerceAtLeast(0.0)
         if (metodoPago == "EFECTIVO" && montoRecibido != null && montoRecibido < totalVenta) {
             onComplete(false, "El monto recibido no puede ser menor al total de la venta")
             return
@@ -374,7 +375,8 @@ class SalesViewModel(
                 itemsToSell = itemsToSell,
                 metodoPago = metodoPago,
                 montoRecibido = montoRecibido,
-                notas = notas
+                notas = notas,
+                descuento = descuento
             )
             result.onSuccess { receipt ->
                 _saleSuccessReceipt.value = receipt
@@ -384,6 +386,94 @@ class SalesViewModel(
             }.onFailure { e ->
                 _isProcessingSale.value = false
                 onComplete(false, e.localizedMessage ?: "Error desconocido al procesar la venta")
+            }
+        }
+    }
+
+    // --- GESTIÓN DE MERMAS (1 PRODUCTO A LA VEZ + LOTE OPCIONAL / FEFO) ---
+    private val _mermaProductoSeleccionado = MutableStateFlow<ProductoConStock?>(null)
+    val mermaProductoSeleccionado: StateFlow<ProductoConStock?> = _mermaProductoSeleccionado.asStateFlow()
+
+    private val _mermaCantidad = MutableStateFlow(1)
+    val mermaCantidad: StateFlow<Int> = _mermaCantidad.asStateFlow()
+
+    private val _mermaLoteSeleccionado = MutableStateFlow<com.example.inventary.data.entity.Lote?>(null)
+    val mermaLoteSeleccionado: StateFlow<com.example.inventary.data.entity.Lote?> = _mermaLoteSeleccionado.asStateFlow()
+
+    private val _mermaMotivo = MutableStateFlow("")
+    val mermaMotivo: StateFlow<String> = _mermaMotivo.asStateFlow()
+
+    val mermaLotesDisponibles: StateFlow<List<com.example.inventary.data.entity.Lote>> = _mermaProductoSeleccionado.flatMapLatest { prod ->
+        if (prod == null) flowOf(emptyList())
+        else salesRepository.getLotesDisponiblesPorProducto(prod.producto.id_producto)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _isProcessingMerma = MutableStateFlow(false)
+    val isProcessingMerma: StateFlow<Boolean> = _isProcessingMerma.asStateFlow()
+
+    fun seleccionarProductoMerma(productoConStock: ProductoConStock) {
+        _mermaProductoSeleccionado.value = productoConStock
+        _mermaCantidad.value = 1
+        _mermaLoteSeleccionado.value = null
+    }
+
+    fun deseleccionarProductoMerma() {
+        _mermaProductoSeleccionado.value = null
+        _mermaCantidad.value = 1
+        _mermaLoteSeleccionado.value = null
+        _mermaMotivo.value = ""
+    }
+
+    fun setMermaCantidad(cantidad: Int) {
+        val maxStock = _mermaLoteSeleccionado.value?.cantidad_actual ?: _mermaProductoSeleccionado.value?.stockTotal ?: 1
+        _mermaCantidad.value = cantidad.coerceIn(1, maxStock.coerceAtLeast(1))
+    }
+
+    fun setMermaLote(lote: com.example.inventary.data.entity.Lote?) {
+        _mermaLoteSeleccionado.value = lote
+        val maxStock = lote?.cantidad_actual ?: _mermaProductoSeleccionado.value?.stockTotal ?: 1
+        if (_mermaCantidad.value > maxStock) {
+            _mermaCantidad.value = maxStock.coerceAtLeast(1)
+        }
+    }
+
+    fun setMermaMotivo(motivo: String) {
+        _mermaMotivo.value = motivo
+    }
+
+    fun registrarMerma(onComplete: (Boolean, String?) -> Unit) {
+        val prod = _mermaProductoSeleccionado.value
+        if (prod == null) {
+            onComplete(false, "Selecciona un producto para registrar la merma")
+            return
+        }
+        val motivo = _mermaMotivo.value.trim()
+        if (motivo.isBlank()) {
+            onComplete(false, "El motivo de la merma es obligatorio")
+            return
+        }
+        val cantidad = _mermaCantidad.value
+        val maxStock = _mermaLoteSeleccionado.value?.cantidad_actual ?: prod.stockTotal
+        if (cantidad <= 0 || cantidad > maxStock) {
+            onComplete(false, "La cantidad ingresada supera el stock disponible ($maxStock uds)")
+            return
+        }
+
+        _isProcessingMerma.value = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = salesRepository.registrarMerma(
+                productoId = prod.producto.id_producto,
+                cantidad = cantidad,
+                motivo = motivo,
+                loteId = _mermaLoteSeleccionado.value?.id_lote
+            )
+            result.onSuccess {
+                _isProcessingMerma.value = false
+                deseleccionarProductoMerma()
+                onComplete(true, "Merma de $cantidad uds registrada correctamente")
+            }.onFailure { e ->
+                _isProcessingMerma.value = false
+                onComplete(false, e.localizedMessage ?: "Error al registrar la merma")
             }
         }
     }

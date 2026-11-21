@@ -64,4 +64,11 @@ interface LoteDao {
         ORDER BY CASE WHEN fecha_vencimiento IS NULL THEN 1 ELSE 0 END, fecha_vencimiento ASC, fecha_adquisicion ASC
     """)
     suspend fun getLotesDisponiblesFEFO(idProducto: Long): List<Lote>
+
+    @Query("""
+        SELECT * FROM lotes 
+        WHERE id_producto = :idProducto AND cantidad_actual > 0 
+        ORDER BY CASE WHEN fecha_vencimiento IS NULL THEN 1 ELSE 0 END, fecha_vencimiento ASC, fecha_adquisicion ASC
+    """)
+    fun getLotesDisponiblesFEFOFlow(idProducto: Long): Flow<List<Lote>>
 }

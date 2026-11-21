@@ -55,7 +55,8 @@ fun SalesScreen(
     onNavigateToScanner: () -> Unit,
     onNavigateToInventory: () -> Unit,
     scannedBarcode: String? = null,
-    onClearScannedBarcode: () -> Unit = {}
+    onClearScannedBarcode: () -> Unit = {},
+    canModifyStock: Boolean = true
 ) {
     val cartItems by salesViewModel.cartItems.collectAsStateWithLifecycle()
     val validatedCartItems by salesViewModel.validatedCartItems.collectAsStateWithLifecycle()
@@ -75,20 +76,43 @@ fun SalesScreen(
     val currentCurrency = LocalCurrency.current
     val currencyFormat = remember(currentCurrency) { AppCurrencyFormatter(currentCurrency) }
 
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0: Carrito, 1: Historial
+    var selectedTab by rememberSaveable { mutableIntStateOf(if (canModifyStock) 0 else 2) } // 0: Carrito, 1: Merma, 2: Historial
     var showCatalogSheet by rememberSaveable { mutableStateOf(false) }
     var showCheckoutDialog by rememberSaveable { mutableStateOf(false) }
     var showClearCartConfirm by rememberSaveable { mutableStateOf(false) }
 
+    LaunchedEffect(canModifyStock) {
+        if (!canModifyStock && selectedTab != 2) {
+            selectedTab = 2
+        }
+    }
+
     // Manejo de código de barras recibido del escáner
     LaunchedEffect(scannedBarcode) {
         if (!scannedBarcode.isNullOrBlank()) {
-            salesViewModel.addByBarcode(scannedBarcode) { success, message ->
-                scope.launch {
-                    snackbarHostState.showSnackbar(
-                        message = message,
-                        duration = SnackbarDuration.Short
-                    )
+            val code = scannedBarcode.trim()
+            if (selectedTab == 1) {
+                val found = salesViewModel.allProductsWithStock.value.find {
+                    it.producto.codigo_barras.trim().equals(code, ignoreCase = true)
+                }
+                if (found != null) {
+                    salesViewModel.seleccionarProductoMerma(found)
+                    scope.launch {
+                        snackbarHostState.showSnackbar("Seleccionado para merma: ${found.producto.nombre}")
+                    }
+                } else {
+                    scope.launch {
+                        snackbarHostState.showSnackbar("No se encontró producto con código '$code'")
+                    }
+                }
+            } else {
+                salesViewModel.addByBarcode(code) { success, message ->
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            message = message,
+                            duration = SnackbarDuration.Short
+                        )
+                    }
                 }
             }
             onClearScannedBarcode()
@@ -107,7 +131,11 @@ fun SalesScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = if (selectedTab == 0) "Carrito de Salidas" else "Historial de Ventas",
+                            text = when (selectedTab) {
+                                0 -> "Carrito de Salidas"
+                                1 -> "Control de Mermas"
+                                else -> "Historial de Ventas"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -119,7 +147,7 @@ fun SalesScreen(
                     }
                 },
                 actions = {
-                    if (selectedTab == 0) {
+                    if (selectedTab == 0 && canModifyStock) {
                         IconButton(onClick = onNavigateToScanner) {
                             Icon(
                                 Icons.Filled.QrCodeScanner,
@@ -142,6 +170,14 @@ fun SalesScreen(
                                 )
                             }
                         }
+                    } else if (selectedTab == 1 && canModifyStock) {
+                        IconButton(onClick = onNavigateToScanner) {
+                            Icon(
+                                Icons.Filled.QrCodeScanner,
+                                contentDescription = "Escanear Producto para Merma",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -151,7 +187,7 @@ fun SalesScreen(
             )
         },
         bottomBar = {
-            if (selectedTab == 0 && cartItems.isNotEmpty()) {
+            if (canModifyStock && selectedTab == 0 && cartItems.isNotEmpty()) {
                 Surface(
                     tonalElevation = 8.dp,
                     shadowElevation = 12.dp,
@@ -259,38 +295,55 @@ fun SalesScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            // Pestañas principales (Carrito vs Historial)
+            // Pestañas principales (Carrito vs Merma vs Historial)
             PrimaryTabRow(
-                selectedTabIndex = selectedTab,
+                selectedTabIndex = if (canModifyStock) selectedTab else 0,
                 containerColor = MaterialTheme.colorScheme.surface
             ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    text = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                Icons.Filled.ShoppingCart,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Carrito")
-                            if (cartItems.isNotEmpty()) {
+                if (canModifyStock) {
+                    Tab(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.ShoppingCart,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary
-                                ) {
-                                    Text("$totalArticulos")
+                                Text("Carrito")
+                                if (cartItems.isNotEmpty()) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Badge(
+                                        containerColor = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary
+                                    ) {
+                                        Text("$totalArticulos")
+                                    }
                                 }
                             }
                         }
-                    }
-                )
+                    )
+                    Tab(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        text = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    Icons.Filled.RemoveShoppingCart,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Merma")
+                            }
+                        }
+                    )
+                }
                 Tab(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
+                    selected = selectedTab == 2 || !canModifyStock,
+                    onClick = { selectedTab = 2 },
                     text = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
@@ -298,7 +351,7 @@ fun SalesScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
                             Text("Historial")
                             if (salesHistory.isNotEmpty()) {
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -314,7 +367,7 @@ fun SalesScreen(
                 )
             }
 
-            if (selectedTab == 0) {
+            if (canModifyStock && selectedTab == 0) {
                 // TAB 1: CARRITO DE SALIDAS
                 if (cartItems.isEmpty()) {
                     EmptyCartView(
@@ -392,8 +445,17 @@ fun SalesScreen(
                         }
                     }
                 }
+            } else if (canModifyStock && selectedTab == 1) {
+                // TAB 2: MERMA (1 PRODUCTO A LA VEZ + LOTE OPCIONAL / FEFO)
+                MermaTabContent(
+                    salesViewModel = salesViewModel,
+                    availableProducts = availableProducts,
+                    currencyFormat = currencyFormat,
+                    onNavigateToScanner = onNavigateToScanner,
+                    snackbarHostState = snackbarHostState
+                )
             } else {
-                // TAB 2: HISTORIAL DE VENTAS
+                // TAB 3: HISTORIAL DE VENTAS
                 if (salesHistory.isEmpty()) {
                     EmptyHistoryView()
                 } else {
@@ -479,11 +541,12 @@ fun SalesScreen(
             currencyFormat = currencyFormat,
             isProcessing = isProcessing,
             onDismiss = { if (!isProcessing) showCheckoutDialog = false },
-            onConfirmCheckout = { metodoPago, montoRecibido, notas ->
+            onConfirmCheckout = { metodoPago, montoRecibido, notas, descuento ->
                 salesViewModel.processCheckout(
                     metodoPago = metodoPago,
                     montoRecibido = montoRecibido,
-                    notas = notas
+                    notas = notas,
+                    descuento = descuento
                 ) { success, errorMsg ->
                     if (success) {
                         showCheckoutDialog = false
@@ -1114,7 +1177,7 @@ fun CatalogModalSheet(
 }
 
 // ==========================================
-// MODAL DE COBRO / FINALIZAR VENTA
+// MODAL DE COBRO / FINALIZAR VENTA (CON DESCUENTO)
 // ==========================================
 
 @Composable
@@ -1123,19 +1186,23 @@ fun CheckoutDialog(
     currencyFormat: AppCurrencyFormatter,
     isProcessing: Boolean,
     onDismiss: () -> Unit,
-    onConfirmCheckout: (String, Double?, String?) -> Unit
+    onConfirmCheckout: (metodoPago: String, montoRecibido: Double?, notas: String?, descuento: Double) -> Unit
 ) {
     var metodoPago by rememberSaveable { mutableStateOf("EFECTIVO") }
     var montoRecibidoStr by rememberSaveable { mutableStateOf("") }
+    var descuentoStr by rememberSaveable { mutableStateOf("") }
     var notas by rememberSaveable { mutableStateOf("") }
 
+    val descuento = (descuentoStr.toDoubleOrNull() ?: 0.0).coerceAtLeast(0.0)
+    val totalCobrar = (totalImporte - descuento).coerceAtLeast(0.0)
     val montoRecibido = montoRecibidoStr.toDoubleOrNull()
-    val cambio = if (montoRecibido != null && montoRecibido >= totalImporte) {
-        montoRecibido - totalImporte
+    val cambio = if (montoRecibido != null && montoRecibido >= totalCobrar) {
+        montoRecibido - totalCobrar
     } else 0.0
 
-    val esValido = when (metodoPago) {
-        "EFECTIVO" -> montoRecibido != null && montoRecibido >= totalImporte
+    val esDescuentoValido = descuento <= totalImporte
+    val esValido = esDescuentoValido && when (metodoPago) {
+        "EFECTIVO" -> montoRecibido != null && montoRecibido >= totalCobrar
         else -> true
     }
 
@@ -1154,7 +1221,7 @@ fun CheckoutDialog(
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Tarjeta de Total a Pagar
+                // Tarjeta de Total a Pagar y Descuento
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
@@ -1166,6 +1233,15 @@ fun CheckoutDialog(
                             .padding(14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
+                        if (descuento > 0.0) {
+                            Text(
+                                text = "SUBTOTAL: ${currencyFormat.format(totalImporte)}  •  DESCUENTO: -${currencyFormat.format(descuento)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                        }
                         Text(
                             text = "TOTAL A COBRAR",
                             style = MaterialTheme.typography.labelSmall,
@@ -1174,7 +1250,7 @@ fun CheckoutDialog(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = currencyFormat.format(totalImporte),
+                            text = currencyFormat.format(totalCobrar),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.primary
@@ -1249,14 +1325,14 @@ fun CheckoutDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             FilledTonalButton(
-                                onClick = { montoRecibidoStr = totalImporte.toString() },
+                                onClick = { montoRecibidoStr = totalCobrar.toString() },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                             ) {
                                 Text("Exacto", style = MaterialTheme.typography.labelSmall)
                             }
-                            val nextTen = kotlin.math.ceil(totalImporte / 10.0) * 10.0
-                            if (nextTen > totalImporte) {
+                            val nextTen = kotlin.math.ceil(totalCobrar / 10.0) * 10.0
+                            if (nextTen > totalCobrar) {
                                 FilledTonalButton(
                                     onClick = { montoRecibidoStr = nextTen.toString() },
                                     modifier = Modifier.weight(1f),
@@ -1270,7 +1346,7 @@ fun CheckoutDialog(
                         // Indicador de cambio
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (cambio >= 0 && montoRecibido != null && montoRecibido >= totalImporte) StockGoodBg else MaterialTheme.colorScheme.surfaceVariant,
+                            color = if (cambio >= 0 && montoRecibido != null && montoRecibido >= totalCobrar) StockGoodBg else MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -1289,12 +1365,38 @@ fun CheckoutDialog(
                                     text = currencyFormat.format(cambio),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (cambio >= 0 && montoRecibido != null && montoRecibido >= totalImporte) StockGood else MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (cambio >= 0 && montoRecibido != null && montoRecibido >= totalCobrar) StockGood else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
                 }
+
+                // Descuento en POS (Ubicado inmediatamente encima de Notas de venta)
+                OutlinedTextField(
+                    value = descuentoStr,
+                    onValueChange = { input ->
+                        val clean = input.replace(',', '.')
+                        if (clean.isBlank() || clean.toDoubleOrNull() != null) {
+                            descuentoStr = clean
+                        }
+                    },
+                    label = { Text("Descuento (${currencyFormat.currency.simbolo})") },
+                    placeholder = { Text("0.00") },
+                    prefix = { Text("${currencyFormat.currency.simbolo} ") },
+                    isError = !esDescuentoValido,
+                    supportingText = {
+                        if (!esDescuentoValido) {
+                            Text("El descuento no puede superar el subtotal (${currencyFormat.format(totalImporte)})", color = MaterialTheme.colorScheme.error)
+                        } else {
+                            Text("Descuento opcional sobre el subtotal")
+                        }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(10.dp)
+                )
 
                 // Notas opcionales
                 OutlinedTextField(
@@ -1310,7 +1412,7 @@ fun CheckoutDialog(
         },
         confirmButton = {
             Button(
-                onClick = { onConfirmCheckout(metodoPago, montoRecibido, notas) },
+                onClick = { onConfirmCheckout(metodoPago, montoRecibido, notas, descuento) },
                 enabled = esValido && !isProcessing,
                 shape = RoundedCornerShape(10.dp)
             ) {
@@ -1337,6 +1439,427 @@ fun CheckoutDialog(
             }
         }
     )
+}
+
+// ==========================================
+// PESTAÑA MERMA: PRODUCTO ÚNICO + LOTE OPCIONAL / FEFO
+// ==========================================
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MermaTabContent(
+    salesViewModel: SalesViewModel,
+    availableProducts: List<ProductoConStock>,
+    currencyFormat: AppCurrencyFormatter,
+    onNavigateToScanner: () -> Unit,
+    snackbarHostState: SnackbarHostState
+) {
+    val selectedProduct by salesViewModel.mermaProductoSeleccionado.collectAsStateWithLifecycle()
+    val cantidad by salesViewModel.mermaCantidad.collectAsStateWithLifecycle()
+    val selectedLote by salesViewModel.mermaLoteSeleccionado.collectAsStateWithLifecycle()
+    val motivo by salesViewModel.mermaMotivo.collectAsStateWithLifecycle()
+    val availableLots by salesViewModel.mermaLotesDisponibles.collectAsStateWithLifecycle()
+    val isProcessing by salesViewModel.isProcessingMerma.collectAsStateWithLifecycle()
+
+    var showProductPickerSheet by rememberSaveable { mutableStateOf(false) }
+    var productSearchQuery by rememberSaveable { mutableStateOf("") }
+    var expandedLoteMenu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    val maxStock = selectedLote?.cantidad_actual ?: selectedProduct?.stockTotal ?: 0
+    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp),
+        contentPadding = PaddingValues(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        if (selectedProduct == null) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.RemoveShoppingCart,
+                                contentDescription = null,
+                                modifier = Modifier.size(32.dp),
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Registro de Merma (Salida sin Venta)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Afecta el stock por vencimiento, rotura, pérdida o daño sin registrar venta ni alterar ingresos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(
+                                onClick = onNavigateToScanner,
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Escanear")
+                            }
+                            Button(
+                                onClick = { showProductPickerSheet = true },
+                                shape = RoundedCornerShape(10.dp)
+                            ) {
+                                Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Buscar Producto")
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            val prod = selectedProduct!!
+
+            // Tarjeta del Producto Seleccionado
+            item {
+                OutlinedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.Filled.Inventory2, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = prod.producto.nombre,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${prod.producto.categoria} • Stock disponible: ${prod.stockTotal} uds",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { salesViewModel.deseleccionarProductoMerma() }) {
+                            Icon(Icons.Filled.Close, contentDescription = "Quitar producto", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+
+            // Selector de Lote Específico (Opcional)
+            item {
+                Text(
+                    text = "Lote de Origen (Opcional)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
+
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedCard(
+                        onClick = { expandedLoteMenu = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                if (selectedLote == null) {
+                                    Text(
+                                        text = "Automático (FEFO)",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Deduce primero los lotes más próximos a vencer",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                } else {
+                                    val lote = selectedLote!!
+                                    val vence = lote.fecha_vencimiento?.let { dateFormat.format(Date(it)) } ?: "Sin caducidad"
+                                    Text(
+                                        text = "Lote #${lote.id_lote}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    Text(
+                                        text = "Vence: $vence • Stock lote: ${lote.cantidad_actual} uds",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = expandedLoteMenu,
+                        onDismissRequest = { expandedLoteMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Column {
+                                    Text("Automático (FEFO)", fontWeight = FontWeight.Bold)
+                                    Text("Orden por vencimiento más próximo", style = MaterialTheme.typography.labelSmall)
+                                }
+                            },
+                            onClick = {
+                                salesViewModel.setMermaLote(null)
+                                expandedLoteMenu = false
+                            }
+                        )
+                        HorizontalDivider()
+                        availableLots.forEach { lote ->
+                            val vence = lote.fecha_vencimiento?.let { dateFormat.format(Date(it)) } ?: "Sin caducidad"
+                            DropdownMenuItem(
+                                text = {
+                                    Column {
+                                        Text("Lote #${lote.id_lote} (${lote.cantidad_actual} uds)", fontWeight = FontWeight.SemiBold)
+                                        Text("Vence: $vence", style = MaterialTheme.typography.labelSmall)
+                                    }
+                                },
+                                onClick = {
+                                    salesViewModel.setMermaLote(lote)
+                                    expandedLoteMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Selector de Cantidad
+            item {
+                Text(
+                    text = "Cantidad a Mermar",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    FilledIconButton(
+                        onClick = { salesViewModel.setMermaCantidad(cantidad - 1) },
+                        enabled = cantidad > 1
+                    ) {
+                        Icon(Icons.Filled.Remove, contentDescription = "Menos")
+                    }
+
+                    OutlinedTextField(
+                        value = cantidad.toString(),
+                        onValueChange = { input ->
+                            val parsed = input.toIntOrNull() ?: 1
+                            salesViewModel.setMermaCantidad(parsed)
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.width(90.dp),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+
+                    FilledIconButton(
+                        onClick = { salesViewModel.setMermaCantidad(cantidad + 1) },
+                        enabled = cantidad < maxStock
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Más")
+                    }
+
+                    Text(
+                        text = "Máx: $maxStock uds",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Motivo Obligatorio de la Merma con Chips
+            item {
+                Text(
+                    text = "Motivo de la Merma *",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Spacer(Modifier.height(6.dp))
+
+                val chips = listOf("Vencido", "Dañado", "Rotura", "Pérdida")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    chips.forEach { chip ->
+                        FilterChip(
+                            selected = motivo.equals(chip, ignoreCase = true),
+                            onClick = { salesViewModel.setMermaMotivo(chip) },
+                            label = { Text(chip) },
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                OutlinedTextField(
+                    value = motivo,
+                    onValueChange = { salesViewModel.setMermaMotivo(it) },
+                    placeholder = { Text("Escribe o selecciona el motivo de la merma...") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+
+            // Botón Confirmar Merma
+            item {
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = {
+                        salesViewModel.registrarMerma { success, message ->
+                            scope.launch {
+                                snackbarHostState.showSnackbar(message ?: "")
+                            }
+                        }
+                    },
+                    enabled = motivo.isNotBlank() && cantidad in 1..maxStock && !isProcessing,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                ) {
+                    if (isProcessing) {
+                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onError)
+                    } else {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Registrar Merma ($cantidad uds)", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+
+    // Modal para seleccionar producto si se abre desde Merma
+    if (showProductPickerSheet) {
+        val filtered = remember(availableProducts, productSearchQuery) {
+            if (productSearchQuery.isBlank()) availableProducts.filter { it.stockTotal > 0 }
+            else availableProducts.filter {
+                it.stockTotal > 0 && (
+                    it.producto.nombre.contains(productSearchQuery, ignoreCase = true) ||
+                    it.producto.codigo_barras.contains(productSearchQuery, ignoreCase = true) ||
+                    it.producto.categoria.contains(productSearchQuery, ignoreCase = true)
+                )
+            }
+        }
+
+        ModalBottomSheet(
+            onDismissRequest = {
+                showProductPickerSheet = false
+                productSearchQuery = ""
+            }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Text("Seleccionar Producto para Merma", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = productSearchQuery,
+                    onValueChange = { productSearchQuery = it },
+                    placeholder = { Text("Buscar por nombre o código...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp)
+                )
+                Spacer(Modifier.height(12.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 380.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(filtered, key = { it.producto.id_producto }) { item ->
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    salesViewModel.seleccionarProductoMerma(item)
+                                    showProductPickerSheet = false
+                                    productSearchQuery = ""
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.producto.nombre, fontWeight = FontWeight.Bold)
+                                    Text("${item.producto.categoria} • ${currencyFormat.format(item.producto.precio_venta)}", style = MaterialTheme.typography.bodySmall)
+                                }
+                                Text("${item.stockTotal} uds", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+    }
 }
 
 // ==========================================

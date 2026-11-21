@@ -419,6 +419,19 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE negocios ADD COLUMN eliminado INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE negocios ADD COLUMN eliminado_en INTEGER")
+        db.execSQL("ALTER TABLE usuarios ADD COLUMN portada_url TEXT")
+        db.execSQL("ALTER TABLE usuarios ADD COLUMN descripcion TEXT")
+        db.execSQL("ALTER TABLE usuarios ADD COLUMN activo INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE usuarios ADD COLUMN eliminacion_solicitada_en INTEGER")
+        db.execSQL("ALTER TABLE usuarios ADD COLUMN eliminacion_programada_para INTEGER")
+        db.execSQL("ALTER TABLE ventas ADD COLUMN descuento REAL NOT NULL DEFAULT 0.0")
+    }
+}
+
 @Database(
     entities = [
         Usuario::class,
@@ -431,7 +444,7 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
         DetalleVenta::class,
         Moneda::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class InventaryDatabase : RoomDatabase() {
@@ -454,7 +467,7 @@ abstract class InventaryDatabase : RoomDatabase() {
                     InventaryDatabase::class.java,
                     "inventary_database"
                 )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
 
                 if (com.example.inventary.BuildConfig.DEBUG) {
                     builder.fallbackToDestructiveMigration()

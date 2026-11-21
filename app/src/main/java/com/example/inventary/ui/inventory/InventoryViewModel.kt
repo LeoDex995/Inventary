@@ -57,6 +57,10 @@ class InventoryViewModel(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
+    val canModifyStock: StateFlow<Boolean> = activeNegocioRol
+        .map { r -> r?.uppercase() != "VISITANTE" }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
     val searchQueryProductos = MutableStateFlow("")
     val searchQueryLotes = MutableStateFlow("")
 

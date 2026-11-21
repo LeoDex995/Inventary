@@ -46,6 +46,7 @@ fun SettingsScreen(
 
     var showCurrencyModal by rememberSaveable { mutableStateOf(false) }
     var currencySearchQuery by rememberSaveable { mutableStateOf("") }
+    var pendingCurrencyChange by remember { mutableStateOf<Moneda?>(null) }
 
     val currentMoneda = monedasList.find { it.codigo_iso.equals(activeMonedaCodigo, ignoreCase = true) }
 
@@ -183,6 +184,52 @@ fun SettingsScreen(
         }
     }
 
+    // Diálogo de confirmación antes de cambiar la moneda del negocio (ERR-05)
+    if (pendingCurrencyChange != null) {
+        val targetMoneda = pendingCurrencyChange!!
+        AlertDialog(
+            onDismissRequest = { pendingCurrencyChange = null },
+            icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("¿Cambiar moneda del negocio?", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "Esta acción cambiará la moneda a ${targetMoneda.nombre} (${targetMoneda.simbolo}) para todos los miembros del negocio activo.\n\n" +
+                    "Nota: Los montos y precios existentes no se convertirán automáticamente; conservarán sus valores numéricos bajo la nueva moneda."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val toApply = targetMoneda
+                        pendingCurrencyChange = null
+                        showCurrencyModal = false
+                        currencySearchQuery = ""
+                        scope.launch {
+                            val negId = activeNegocioId ?: sessionManager.activeNegocioId.first()
+                            if (negId != null) {
+                                syncRepository.updateNegocioMoneda(negId, toApply.codigo_iso)
+                                val negUid = sessionManager.activeNegocioUid.first()
+                                if (!negUid.isNullOrBlank()) {
+                                    syncRepository.pushPendingChanges(negId)
+                                }
+                                snackbarHostState.showSnackbar(
+                                    "Moneda actualizada a ${toApply.nombre} (${toApply.simbolo})"
+                                )
+                            }
+                        }
+                    }
+                ) {
+                    Text("Cambiar moneda")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingCurrencyChange = null }) {
+                    Text("Cancelar")
+                }
+            }
+        )
+    }
+
     // Modal / BottomSheet de Selección de Moneda con Buscador por País y Código ISO
     if (showCurrencyModal) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -285,16 +332,11 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        scope.launch {
-                                            val negId = activeNegocioId ?: sessionManager.activeNegocioId.first()
-                                            if (negId != null) {
-                                                syncRepository.updateNegocioMoneda(negId, moneda.codigo_iso)
-                                                snackbarHostState.showSnackbar(
-                                                    "Moneda actualizada a ${moneda.nombre} (${moneda.simbolo})"
-                                                )
-                                            }
+                                        if (moneda.codigo_iso.equals(activeMonedaCodigo, ignoreCase = true)) {
                                             showCurrencyModal = false
                                             currencySearchQuery = ""
+                                        } else {
+                                            pendingCurrencyChange = moneda
                                         }
                                     }
                             ) {

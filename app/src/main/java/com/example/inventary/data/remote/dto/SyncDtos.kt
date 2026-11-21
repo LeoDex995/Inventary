@@ -41,8 +41,12 @@ data class VentaDto(
     val metodo_pago: String,
     val monto_recibido: Double? = null,
     val cambio: Double? = null,
-    val notas: String? = null
-)
+    val notas: String? = null,
+    val nota: String? = null,
+    val descuento: Double = 0.0
+) {
+    val resolvedNotas: String? get() = notas ?: nota
+}
 
 @Serializable
 data class DetalleVentaDto(
@@ -76,6 +80,8 @@ data class VentaRpcResponse(
     val status: String,
     val venta_id: String,
     val numero_venta: Int? = null,
+    val subtotal_bruto: Double? = null,
+    val descuento: Double? = null,
     val total_venta: Double,
     val costo_total: Double,
     val cambio: Double? = null
@@ -100,8 +106,28 @@ data class NegocioSyncDto(
     val propietario_id: String,
     val logo_url: String? = null,
     val moneda_codigo: String = "PEN",
-    val activo: Boolean = true
+    val activo: Boolean = true,
+    val eliminado: Boolean = false,
+    val eliminado_en: Long? = null
 )
+
+@Serializable
+data class PerfilUsuarioDto(
+    val id: String,
+    val nombre_completo: String = "",
+    val nombre_usuario: String? = null,
+    val correo: String? = null,
+    val foto_url: String? = null,
+    val avatar_url: String? = null,
+    val portada_url: String? = null,
+    val descripcion: String? = null,
+    val activo: Boolean = true,
+    val eliminacion_solicitada_en: String? = null,
+    val eliminacion_programada_para: String? = null
+) {
+    val resolvedFotoUrl: String? get() = foto_url ?: avatar_url
+    val resolvedNombre: String get() = nombre_usuario ?: nombre_completo
+}
 
 @Serializable
 data class PosPresencePayload(

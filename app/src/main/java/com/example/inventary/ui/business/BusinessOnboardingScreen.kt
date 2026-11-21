@@ -1,5 +1,6 @@
 package com.example.inventary.ui.business
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -21,22 +22,54 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.data.dao.MonedaDao
+import com.example.inventary.data.entity.Moneda
+import com.example.inventary.ui.components.CurrencyPickerDialog
 import com.example.inventary.ui.theme.*
+import com.example.inventary.ui.util.detectDefaultCurrencyCode
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BusinessOnboardingScreen(
     viewModel: BusinessViewModel,
+    monedaDao: MonedaDao,
     onLogout: () -> Unit,
     onBusinessSelected: () -> Unit
 ) {
     val userBusinesses by viewModel.userBusinesses.collectAsStateWithLifecycle()
     val actionState by viewModel.actionState.collectAsStateWithLifecycle()
+    val monedasList by monedaDao.getAllMonedas().collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
     var showJoinDialog by rememberSaveable { mutableStateOf(false) }
+    var showCurrencyPicker by rememberSaveable { mutableStateOf(false) }
     var nuevoNombreNegocio by rememberSaveable { mutableStateOf("") }
+    var selectedMonedaCodigo by rememberSaveable { mutableStateOf<String?>(null) }
     var codigoInvitacionInput by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(monedasList) {
+        if (selectedMonedaCodigo == null && monedasList.isNotEmpty()) {
+            selectedMonedaCodigo = detectDefaultCurrencyCode(monedasList)
+        }
+    }
+
+    val selectedMoneda = remember(selectedMonedaCodigo, monedasList) {
+        monedasList.find { it.codigo_iso.equals(selectedMonedaCodigo, ignoreCase = true) }
+            ?: monedasList.find { it.codigo_iso.equals("USD", ignoreCase = true) }
+    }
+
+    // Modal Picker de Moneda
+    if (showCurrencyPicker) {
+        CurrencyPickerDialog(
+            monedasList = monedasList,
+            selectedCodigoIso = selectedMoneda?.codigo_iso ?: "USD",
+            onMonedaSelected = { moneda ->
+                selectedMonedaCodigo = moneda.codigo_iso
+                showCurrencyPicker = false
+            },
+            onDismissRequest = { showCurrencyPicker = false }
+        )
+    }
 
     // Diálogo para Crear Negocio
     if (showCreateDialog) {
@@ -48,7 +81,7 @@ fun BusinessOnboardingScreen(
             icon = { Icon(Icons.Filled.AddBusiness, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text("Crear mi Negocio", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = "Ingresa el nombre de tu establecimiento (bodega, farmacia, tienda, minimarket):",
                         style = MaterialTheme.typography.bodyMedium
@@ -62,12 +95,67 @@ fun BusinessOnboardingScreen(
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
+
+                    Text(
+                        text = "Moneda del Negocio",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showCurrencyPicker = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(36.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = selectedMoneda?.simbolo ?: "$",
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "${selectedMoneda?.nombre ?: "Dólar estadounidense"} (${selectedMoneda?.codigo_iso ?: "USD"})",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = selectedMoneda?.pais_principal ?: "Global",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                            TextButton(onClick = { showCurrencyPicker = true }) {
+                                Text("Cambiar")
+                            }
+                        }
+                    }
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.crearNegocio(nuevoNombreNegocio) {
+                        val monedaCod = selectedMoneda?.codigo_iso ?: "USD"
+                        viewModel.crearNegocio(nuevoNombreNegocio, monedaCodigo = monedaCod) {
                             showCreateDialog = false
                             nuevoNombreNegocio = ""
                             onBusinessSelected()

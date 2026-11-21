@@ -65,14 +65,30 @@ class AuthRepository(
             val remoteUser = supabase.auth.currentUserOrNull()
                 ?: throw IllegalStateException("No se pudo obtener la sesión desde Supabase.")
 
-            val nombreMeta = remoteUser.userMetadata?.get("nombre_usuario")
-                ?.jsonPrimitive?.contentOrNull
+            val remotePerfil = runCatching {
+                supabase.postgrest["perfiles_usuario"].select {
+                    filter { eq("id", remoteUser.id) }
+                }.decodeSingleOrNull<com.example.inventary.data.remote.dto.PerfilUsuarioDto>()
+            }.getOrNull()
+
+            if (remotePerfil?.eliminacion_solicitada_en != null) {
+                runCatching {
+                    supabase.postgrest.rpc("cancelar_eliminacion_cuenta")
+                    sessionManager.setAccountReactivatedNotice(true)
+                }
+            }
+
+            val nombreMeta = remotePerfil?.resolvedNombre
+                ?: remoteUser.userMetadata?.get("nombre_usuario")?.jsonPrimitive?.contentOrNull
                 ?: cleanEmail.substringBefore("@")
 
             val localUserId = syncLocalUser(
                 supabaseUid = remoteUser.id,
                 email = cleanEmail,
-                nombreUsuario = nombreMeta
+                nombreUsuario = nombreMeta,
+                avatarUrl = remotePerfil?.resolvedFotoUrl,
+                portadaUrl = remotePerfil?.portada_url,
+                descripcion = remotePerfil?.descripcion
             )
 
             sessionManager.saveSession(
@@ -146,16 +162,78 @@ class AuthRepository(
         publicUrl
     }
 
+    suspend fun uploadCover(userId: Long, imageBytes: ByteArray): Result<String> = runCatching {
+        val user = usuarioDao.getUsuarioById(userId)
+            ?: throw IllegalStateException("Usuario no encontrado")
+        val uid = user.supabase_uid ?: supabase.auth.currentUserOrNull()?.id
+            ?: throw IllegalStateException("Usuario no autenticado en la nube")
+
+        val path = "$uid/cover.webp"
+        supabase.storage["profile-covers"].upload(path, imageBytes) {
+            upsert = true
+        }
+
+        val publicUrl = supabase.storage["profile-covers"].publicUrl(path) + "?v=${System.currentTimeMillis()}"
+
+        usuarioDao.updateUsuario(user.copy(portada_url = publicUrl, updated_at = System.currentTimeMillis()))
+
+        runCatching {
+            supabase.postgrest["perfiles_usuario"].update(mapOf("portada_url" to publicUrl)) {
+                filter { eq("id", uid) }
+            }
+        }
+
+        publicUrl
+    }
+
+    suspend fun updateDescripcion(userId: Long, nuevaDescripcion: String): Result<Unit> = runCatching {
+        val user = usuarioDao.getUsuarioById(userId)
+            ?: throw IllegalStateException("Usuario no encontrado")
+        val cleanDesc = nuevaDescripcion.trim().take(120)
+
+        usuarioDao.updateUsuario(user.copy(descripcion = cleanDesc, updated_at = System.currentTimeMillis()))
+
+        val uid = user.supabase_uid ?: supabase.auth.currentUserOrNull()?.id
+        if (uid != null) {
+            runCatching {
+                supabase.postgrest["perfiles_usuario"].update(mapOf("descripcion" to cleanDesc)) {
+                    filter { eq("id", uid) }
+                }
+            }
+        }
+    }
+
+    suspend fun solicitarEliminacionCuenta(): Result<Unit> = runCatching {
+        supabase.postgrest.rpc("solicitar_eliminacion_cuenta")
+        sessionManager.setPendingAccountDeletionNotice(true)
+        logout()
+    }
+
+    suspend fun cancelarEliminacionCuenta(): Result<Unit> = runCatching {
+        supabase.postgrest.rpc("cancelar_eliminacion_cuenta")
+    }
+
     /**
      * Sincroniza el usuario remoto en la tabla local de Room para mantener relaciones existentes.
      */
     suspend fun syncLocalUser(
         supabaseUid: String,
         email: String,
-        nombreUsuario: String
+        nombreUsuario: String,
+        avatarUrl: String? = null,
+        portadaUrl: String? = null,
+        descripcion: String? = null
     ): Long {
         val byUid = usuarioDao.getUsuarioBySupabaseUid(supabaseUid)
         if (byUid != null) {
+            val updated = byUid.copy(
+                nombre_usuario = if (nombreUsuario.isNotBlank()) nombreUsuario else byUid.nombre_usuario,
+                avatar_url = avatarUrl ?: byUid.avatar_url,
+                portada_url = portadaUrl ?: byUid.portada_url,
+                descripcion = descripcion ?: byUid.descripcion,
+                updated_at = System.currentTimeMillis()
+            )
+            usuarioDao.updateUsuario(updated)
             return byUid.id_usuario
         }
 
@@ -165,7 +243,11 @@ class AuthRepository(
             val updated = byEmail.copy(
                 supabase_uid = supabaseUid,
                 nombre_usuario = if (nombreUsuario.isNotBlank()) nombreUsuario else byEmail.nombre_usuario,
-                password_hash = "" // Se limpia el hash antiguo por seguridad
+                avatar_url = avatarUrl ?: byEmail.avatar_url,
+                portada_url = portadaUrl ?: byEmail.portada_url,
+                descripcion = descripcion ?: byEmail.descripcion,
+                password_hash = "", // Se limpia el hash antiguo por seguridad
+                updated_at = System.currentTimeMillis()
             )
             usuarioDao.updateUsuario(updated)
             return byEmail.id_usuario
@@ -177,6 +259,9 @@ class AuthRepository(
                 supabase_uid = supabaseUid,
                 nombre_usuario = nombreUsuario,
                 correo = email,
+                avatar_url = avatarUrl,
+                portada_url = portadaUrl,
+                descripcion = descripcion,
                 password_hash = ""
             )
         )
