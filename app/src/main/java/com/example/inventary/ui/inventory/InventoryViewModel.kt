@@ -250,14 +250,14 @@ class InventoryViewModel(
         }
     }
 
-    fun deleteLote(idLote: Long, onSuccess: () -> Unit) {
+    fun deleteLote(idLote: Long, motivo: String = "Eliminación de lote", onSuccess: () -> Unit) {
         viewModelScope.launch {
             _operationError.value = null
             if (!canManageDestructiveActions.value) {
                 _operationError.value = "Permiso denegado: solo el Propietario o un Administrador pueden eliminar lotes."
                 return@launch
             }
-            val result = repository.deleteLote(idLote)
+            val result = repository.deleteLote(idLote, motivo)
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->

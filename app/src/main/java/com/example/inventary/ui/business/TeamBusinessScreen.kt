@@ -448,15 +448,23 @@ fun ManageBusinessModal(
                         businessViewModel.subirLogo(bytes) { url ->
                             uploadedLogoUrl = url
                             isUploadingLogo = false
+                            ImageUploadHelper.clearCropCache(context)
                             if (url != null) {
                                 Toast.makeText(context, "Logo subido correctamente", Toast.LENGTH_SHORT).show()
                             }
                         }
                     } else {
                         isUploadingLogo = false
+                        ImageUploadHelper.clearCropCache(context)
                         Toast.makeText(context, "Error procesando el logo", Toast.LENGTH_SHORT).show()
                     }
                 }
+            }
+        } else {
+            ImageUploadHelper.clearCropCache(context)
+            val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
+            if (result.error != null && !isCancelled) {
+                Toast.makeText(context, "Error de recorte: ${result.error?.message}", Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -470,16 +478,16 @@ fun ManageBusinessModal(
                 Toast.makeText(context, check.exceptionOrNull()?.message ?: "Imagen supera 5 MB", Toast.LENGTH_LONG).show()
                 return@rememberLauncherForActivityResult
             }
+            val options = ImageUploadHelper.buildCropOptions(
+                context = context,
+                aspectRatioX = 1,
+                aspectRatioY = 1,
+                title = "Recortar Logo de Negocio"
+            )
             cropLogoLauncher.launch(
                 CropImageContractOptions(
                     uri = uri,
-                    cropImageOptions = CropImageOptions(
-                        cropShape = CropImageView.CropShape.RECTANGLE,
-                        aspectRatioX = 1,
-                        aspectRatioY = 1,
-                        fixAspectRatio = true,
-                        outputCompressFormat = android.graphics.Bitmap.CompressFormat.WEBP
-                    )
+                    cropImageOptions = options
                 )
             )
         }

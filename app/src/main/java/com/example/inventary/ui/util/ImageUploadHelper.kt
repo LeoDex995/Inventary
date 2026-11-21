@@ -3,18 +3,66 @@ package com.example.inventary.ui.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
+import com.canhub.cropper.CropImageOptions
+import com.canhub.cropper.CropImageView
 import com.example.inventary.data.remote.SupabaseModule
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
 
 object ImageUploadHelper {
     const val MAX_IMAGE_BYTES = 5 * 1024 * 1024L // 5 MB
+
+    fun createPrivateCacheUri(context: Context): Uri {
+        val tempDir = File(context.cacheDir, "crop_temp").apply { if (!exists()) mkdirs() }
+        val tempFile = File(tempDir, "crop_${System.currentTimeMillis()}_${UUID.randomUUID().toString().take(6)}.webp")
+        return FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            tempFile
+        )
+    }
+
+    fun clearCropCache(context: Context) {
+        runCatching {
+            val tempDir = File(context.cacheDir, "crop_temp")
+            if (tempDir.exists()) {
+                tempDir.listFiles()?.forEach { it.delete() }
+            }
+        }
+    }
+
+    fun buildCropOptions(
+        context: Context,
+        aspectRatioX: Int = 1,
+        aspectRatioY: Int = 1,
+        title: String = "Recortar imagen"
+    ): CropImageOptions {
+        val outputUri = createPrivateCacheUri(context)
+        return CropImageOptions().apply {
+            this.cropShape = CropImageView.CropShape.RECTANGLE
+            this.guidelines = CropImageView.Guidelines.ON
+            this.aspectRatioX = aspectRatioX
+            this.aspectRatioY = aspectRatioY
+            this.fixAspectRatio = true
+            this.activityTitle = title
+            this.cropMenuCropButtonTitle = "Guardar"
+            this.toolbarColor = Color.parseColor("#0F172A")
+            this.toolbarTitleColor = Color.WHITE
+            this.toolbarBackButtonColor = Color.WHITE
+            this.activityMenuIconColor = Color.WHITE
+            this.customOutputUri = outputUri
+        }
+    }
 
     fun getFileSize(context: Context, uri: Uri): Long {
         return runCatching {

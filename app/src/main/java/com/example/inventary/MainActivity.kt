@@ -42,6 +42,7 @@ import com.example.inventary.data.SessionManager
 import com.example.inventary.data.remote.SupabaseModule
 import com.example.inventary.data.repository.AuthRepository
 import com.example.inventary.data.repository.BusinessRepository
+import com.example.inventary.data.repository.ExpenseRepository
 import com.example.inventary.data.repository.InventoryRepository
 import com.example.inventary.data.repository.MiembroDetalleRemote
 import com.example.inventary.data.repository.SalesRepository
@@ -54,6 +55,9 @@ import com.example.inventary.ui.business.BusinessOnboardingScreen
 import com.example.inventary.ui.business.BusinessViewModel
 import com.example.inventary.ui.business.BusinessViewModelFactory
 import com.example.inventary.ui.business.TeamBusinessScreen
+import com.example.inventary.ui.expenses.ExpensesScreen
+import com.example.inventary.ui.expenses.ExpensesViewModel
+import com.example.inventary.ui.expenses.ExpensesViewModelFactory
 import com.example.inventary.ui.inventory.*
 import com.example.inventary.ui.profile.ProfileScreen
 import com.example.inventary.ui.sales.SalesScreen
@@ -124,10 +128,19 @@ class MainActivity : ComponentActivity() {
             syncRepository = syncRepository
         )
 
+        val expenseRepository = ExpenseRepository(
+            gastoDao = database.gastoDao(),
+            sessionManager = sessionManager,
+            supabase = SupabaseModule.client
+        )
+
         val inventoryFactory = InventoryViewModelFactory(inventoryRepository)
         val salesFactory = SalesViewModelFactory(salesRepository, syncRepository)
+        val expensesFactory = ExpensesViewModelFactory(expenseRepository, salesRepository, sessionManager)
         val statisticsFactory = StatisticsViewModelFactory(
             ventaDao = database.ventaDao(),
+            movimientoDao = database.movimientoDao(),
+            gastoDao = database.gastoDao(),
             sessionManager = sessionManager
         )
 
@@ -491,6 +504,18 @@ class MainActivity : ComponentActivity() {
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                     )
                                     NavigationDrawerItem(
+                                        icon = { Icon(Icons.Filled.ReceiptLong, contentDescription = null) },
+                                        label = { Text("Gastos y Mermas") },
+                                        selected = currentRoute == "expenses",
+                                        onClick = {
+                                            scope.launch { drawerState.close() }
+                                            if (currentRoute != "expenses") {
+                                                navController.navigate("expenses")
+                                            }
+                                        },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
+                                    NavigationDrawerItem(
                                         icon = { Icon(Icons.Filled.Groups, contentDescription = null) },
                                         label = { Text("Equipo y Negocio") },
                                         selected = currentRoute == "team_business",
@@ -715,6 +740,22 @@ class MainActivity : ComponentActivity() {
                                         }
                                     )
                                 }
+                                composable("expenses") { backStackEntry ->
+                                    val scannedBarcode = backStackEntry.savedStateHandle.get<String>("scanned_barcode")
+                                    val expensesViewModel: ExpensesViewModel = viewModel(factory = expensesFactory)
+                                    ExpensesScreen(
+                                        viewModel = expensesViewModel,
+                                        onOpenDrawer = { scope.launch { drawerState.open() } },
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onNavigateToScanner = { navController.navigate("scanner/expenses") },
+                                        scannedBarcode = scannedBarcode,
+                                        onClearScannedBarcode = {
+                                            backStackEntry.savedStateHandle.remove<String>("scanned_barcode")
+                                        },
+                                        canModifyStock = canModifyStock,
+                                        userRole = activeNegocioRol ?: "MIEMBRO"
+                                    )
+                                }
                                 composable(
                                     route = "product_detail/{id}",
                                     arguments = listOf(androidx.navigation.navArgument("id") {
@@ -797,7 +838,7 @@ class MainActivity : ComponentActivity() {
                                     BarcodeScannerScreen(
                                         onBarcodeScanned = { code ->
                                             when (origin) {
-                                                "add_product", "edit_product", "sales" -> {
+                                                "add_product", "edit_product", "sales", "expenses" -> {
                                                     navController.previousBackStackEntry?.savedStateHandle?.set("scanned_barcode", code)
                                                     navController.popBackStack()
                                                 }

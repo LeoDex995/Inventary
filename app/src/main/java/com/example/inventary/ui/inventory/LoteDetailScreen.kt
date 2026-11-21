@@ -39,18 +39,39 @@ fun LoteDetailScreen(
 
     var showMenu by remember { mutableStateOf(false) }
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
+    var motivoEliminacion by remember { mutableStateOf("Eliminación de lote") }
 
     if (showDeleteConfirmDialog) {
+        val stockRestante = loteConProducto?.lote?.cantidad_actual ?: 0
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
             title = { Text("Eliminar Lote") },
-            text = { Text("¿Estás seguro de que deseas eliminar este lote? Esto reducirá el stock actual del producto asociado.") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (stockRestante > 0) {
+                        Text(
+                            text = "Este lote aún tiene $stockRestante uds. Se registrará automáticamente una salida en Reportes con su costo antes de eliminarlo.",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        OutlinedTextField(
+                            value = motivoEliminacion,
+                            onValueChange = { motivoEliminacion = it },
+                            label = { Text("Motivo de la baja") },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    } else {
+                        Text("¿Estás seguro de que deseas eliminar este lote? No cuenta con unidades restantes.")
+                    }
+                }
+            },
             confirmButton = {
                 Button(
                     onClick = {
                         showDeleteConfirmDialog = false
-                        viewModel.deleteLote(loteId, onSuccess = onNavigateBack)
+                        viewModel.deleteLote(loteId, motivo = motivoEliminacion, onSuccess = onNavigateBack)
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {

@@ -81,6 +81,7 @@ fun ProfileScreen(
                         val bytes = ImageUploadHelper.compressToWebp(context, uriContent, maxWidth = 512, maxHeight = 512)
                         authViewModel.uploadAvatar(user.id_usuario, bytes) { success, error ->
                             isUploadingAvatar = false
+                            ImageUploadHelper.clearCropCache(context)
                             scope.launch {
                                 if (success) {
                                     snackbarHostState.showSnackbar("Foto de perfil actualizada correctamente")
@@ -91,13 +92,18 @@ fun ProfileScreen(
                         }
                     } catch (e: Exception) {
                         isUploadingAvatar = false
+                        ImageUploadHelper.clearCropCache(context)
                         snackbarHostState.showSnackbar("Error al procesar imagen: ${e.localizedMessage}")
                     }
                 }
             }
-        } else if (result.error != null) {
-            scope.launch {
-                snackbarHostState.showSnackbar("Error de recorte: ${result.error?.message}")
+        } else {
+            ImageUploadHelper.clearCropCache(context)
+            val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
+            if (result.error != null && !isCancelled) {
+                scope.launch {
+                    snackbarHostState.showSnackbar("Error de recorte: ${result.error?.message}")
+                }
             }
         }
     }
@@ -111,14 +117,12 @@ fun ProfileScreen(
                     snackbarHostState.showSnackbar("La imagen seleccionada supera el límite máximo de 5 MB. Elige una imagen más liviana.")
                 }
             } else {
-                val options = CropImageOptions().apply {
-                    aspectRatioX = 1
-                    aspectRatioY = 1
-                    fixAspectRatio = true
-                    cropShape = CropImageView.CropShape.RECTANGLE
-                    guidelines = CropImageView.Guidelines.ON
-                    activityTitle = "Recortar Foto de Perfil"
-                }
+                val options = ImageUploadHelper.buildCropOptions(
+                    context = context,
+                    aspectRatioX = 1,
+                    aspectRatioY = 1,
+                    title = "Recortar Foto de Perfil"
+                )
                 cropAvatarLauncher.launch(CropImageContractOptions(uri, options))
             }
         }
@@ -136,6 +140,7 @@ fun ProfileScreen(
                         val bytes = ImageUploadHelper.compressToWebp(context, uriContent, maxWidth = 1280, maxHeight = 720)
                         authViewModel.uploadCover(user.id_usuario, bytes) { success, error ->
                             isUploadingCover = false
+                            ImageUploadHelper.clearCropCache(context)
                             scope.launch {
                                 if (success) {
                                     snackbarHostState.showSnackbar("Portada de perfil actualizada")
@@ -146,13 +151,18 @@ fun ProfileScreen(
                         }
                     } catch (e: Exception) {
                         isUploadingCover = false
+                        ImageUploadHelper.clearCropCache(context)
                         snackbarHostState.showSnackbar("Error al procesar portada: ${e.localizedMessage}")
                     }
                 }
             }
-        } else if (result.error != null) {
-            scope.launch {
-                snackbarHostState.showSnackbar("Error de recorte de portada: ${result.error?.message}")
+        } else {
+            ImageUploadHelper.clearCropCache(context)
+            val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
+            if (result.error != null && !isCancelled) {
+                scope.launch {
+                    snackbarHostState.showSnackbar("Error de recorte de portada: ${result.error?.message}")
+                }
             }
         }
     }
@@ -166,14 +176,12 @@ fun ProfileScreen(
                     snackbarHostState.showSnackbar("La portada seleccionada supera el límite de 5 MB.")
                 }
             } else {
-                val options = CropImageOptions().apply {
-                    aspectRatioX = 16
-                    aspectRatioY = 9
-                    fixAspectRatio = true
-                    cropShape = CropImageView.CropShape.RECTANGLE
-                    guidelines = CropImageView.Guidelines.ON
-                    activityTitle = "Recortar Portada de Perfil"
-                }
+                val options = ImageUploadHelper.buildCropOptions(
+                    context = context,
+                    aspectRatioX = 16,
+                    aspectRatioY = 9,
+                    title = "Recortar Portada de Perfil"
+                )
                 cropCoverLauncher.launch(CropImageContractOptions(uri, options))
             }
         }
@@ -284,6 +292,7 @@ fun ProfileScreen(
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
         ) {
             // Contenedor de Portada Superior (16:9)
             Box(
@@ -594,6 +603,7 @@ fun ProfileScreen(
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(32.dp))
             }
         }
     }

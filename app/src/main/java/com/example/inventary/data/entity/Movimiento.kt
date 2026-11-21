@@ -43,6 +43,7 @@ data class Movimiento(
     val id_usuario: Long, // Quién registró el movimiento (auditoría)
     val tipo_movimiento: TipoMovimiento,
     val cantidad: Int,
+    val costo_unitario: Double = 0.0,
     val precio_venta_total: Double? = null,
     val motivo: String,
     val fecha_movimiento: Long, // timestamp
@@ -51,5 +52,5 @@ data class Movimiento(
 )
 
 enum class TipoMovimiento {
-    ENTRADA, SALIDA, MERMA
+    ENTRADA, SALIDA, MERMA, ELIMINACION_LOTE
 }

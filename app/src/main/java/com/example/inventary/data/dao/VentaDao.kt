@@ -78,8 +78,20 @@ interface VentaDao {
     @Query("UPDATE ventas SET sync_status = :status WHERE id_venta = :id")
     suspend fun updateSyncStatus(id: Long, status: String): Int
 
+    @Query("SELECT COALESCE(MAX(numero_venta), 0) + 1 FROM ventas WHERE id_negocio = :idNegocio AND anio_venta = :anioVenta")
+    suspend fun getNextNumeroVenta(idNegocio: Long, anioVenta: Int): Int
+
     @Query("SELECT COALESCE(MAX(numero_venta), 0) + 1 FROM ventas WHERE id_negocio = :idNegocio")
     suspend fun getNextNumeroVenta(idNegocio: Long): Int
+
+    @Query("""
+        SELECT * FROM ventas 
+        WHERE id_negocio = :idNegocio 
+          AND fecha_venta >= :inicioDiaMs 
+          AND fecha_venta < :finDiaMs 
+        ORDER BY fecha_venta DESC
+    """)
+    fun getVentasDelDiaFlow(idNegocio: Long, inicioDiaMs: Long, finDiaMs: Long): Flow<List<Venta>>
 
     @Query("UPDATE ventas SET numero_venta = :numeroVenta WHERE id_venta = :idVenta")
     suspend fun updateNumeroVenta(idVenta: Long, numeroVenta: Int): Int

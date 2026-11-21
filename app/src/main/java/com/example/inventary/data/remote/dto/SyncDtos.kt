@@ -34,6 +34,7 @@ data class VentaDto(
     val id: String,
     val negocio_id: String,
     val usuario_id: String,
+    val anio_venta: Int = 2026,
     val numero_venta: Int? = null,
     val fecha_venta: Long,
     val total_venta: Double,
@@ -70,6 +71,7 @@ data class MovimientoDto(
     val usuario_id: String,
     val tipo_movimiento: String,
     val cantidad: Int,
+    val costo_unitario: Double = 0.0,
     val precio_venta_total: Double? = null,
     val motivo: String,
     val fecha_movimiento: Long
@@ -79,12 +81,24 @@ data class MovimientoDto(
 data class VentaRpcResponse(
     val status: String,
     val venta_id: String,
+    val anio_venta: Int? = null,
     val numero_venta: Int? = null,
     val subtotal_bruto: Double? = null,
     val descuento: Double? = null,
     val total_venta: Double,
     val costo_total: Double,
     val cambio: Double? = null
+)
+
+@Serializable
+data class GastoDto(
+    val id: String,
+    val negocio_id: String,
+    val usuario_id: String,
+    val titulo: String,
+    val monto: Double,
+    val descripcion: String? = null,
+    val fecha_gasto: Long
 )
 
 @Serializable

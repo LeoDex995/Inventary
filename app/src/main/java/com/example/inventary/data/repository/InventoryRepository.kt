@@ -14,8 +14,13 @@ import com.example.inventary.data.entity.Producto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.TipoMovimiento
 import com.example.inventary.data.entity.Usuario
+import com.example.inventary.data.remote.SupabaseModule
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import kotlin.math.abs
 
 class InventoryRepository(
@@ -25,7 +30,8 @@ class InventoryRepository(
     private val movimientoDao: MovimientoDao,
     private val usuarioDao: UsuarioDao,
     private val sessionManager: SessionManager,
-    private val syncRepository: SyncRepository
+    private val syncRepository: SyncRepository,
+    private val supabase: SupabaseClient = SupabaseModule.client
 ) {
     val loggedInUserId: Flow<Long?> = sessionManager.loggedInUserId
     val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
@@ -267,38 +273,50 @@ class InventoryRepository(
     /**
      * Da de baja el lote y registra la salida correspondiente para auditoría (preservación histórica).
      */
-    suspend fun deleteLote(idLote: Long): Result<Unit> {
+    suspend fun deleteLote(idLote: Long, motivo: String = "Eliminación de lote"): Result<Unit> {
         return runCatching {
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
+            val existing = loteDao.getLoteById(idLote)
+            val now = System.currentTimeMillis()
 
-            val result = database.withTransaction {
-                val existing = loteDao.getLoteById(idLote)
-                var mov: Movimiento? = null
+            if (existing != null && existing.supabase_id.isNotBlank() && !existing.supabase_id.startsWith("local-") && !existing.supabase_id.startsWith("mig-")) {
+                try {
+                    val params = buildJsonObject {
+                        put("p_lote_id", existing.supabase_id)
+                        put("p_motivo", motivo.trim().ifBlank { "Eliminación de lote" })
+                        put("p_fecha_movimiento", now)
+                    }
+                    supabase.postgrest.rpc("eliminar_lote_con_registro", params)
+                    val negocioUid = sessionManager.activeNegocioUid.first()
+                    if (negocioUid != null) {
+                        syncRepository.syncDownBusiness(negocioUid)
+                    }
+                    return@runCatching
+                } catch (e: Exception) {
+                    // Fallback local
+                }
+            }
+
+            database.withTransaction {
                 if (existing != null && existing.cantidad_actual > 0) {
-                    val now = System.currentTimeMillis()
                     val m = Movimiento(
                         supabase_id = java.util.UUID.randomUUID().toString(),
                         id_negocio = existing.id_negocio,
-                        id_lote = idLote,
+                        id_lote = null,
                         id_usuario = userId,
-                        tipo_movimiento = TipoMovimiento.SALIDA,
+                        tipo_movimiento = TipoMovimiento.ELIMINACION_LOTE,
                         cantidad = existing.cantidad_actual,
+                        costo_unitario = existing.costo_unitario,
                         precio_venta_total = null,
-                        motivo = "Baja total de existencias por eliminación de lote #$idLote",
+                        motivo = motivo.trim().ifBlank { "Eliminación de lote #${existing.id_lote}" },
                         fecha_movimiento = now,
                         updated_at = now,
                         sync_status = "PENDING_SYNC"
                     )
-                    val movId = movimientoDao.insertMovimiento(m)
-                    mov = m.copy(id_movimiento = movId)
+                    movimientoDao.insertMovimiento(m)
                 }
                 loteDao.deleteLoteById(idLote)
-                Pair(existing?.supabase_id, mov)
-            }
-            runCatching {
-                result.second?.let { syncRepository.pushMovimiento(it) }
-                result.first?.let { syncRepository.deleteLoteRemote(it) }
             }
         }
     }

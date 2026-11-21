@@ -34,7 +34,7 @@
 
         <activity
             android:name="com.canhub.cropper.CropImageActivity"
-            android:theme="@style/Theme.AppCompat.DayNight.NoActionBar"
+            android:theme="@style/Theme.Inventary.Cropper"
             android:exported="true"
             tools:replace="android:theme" />
 

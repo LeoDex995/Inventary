@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
     <style name="Theme.Inventary" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.Inventary.Cropper" parent="Theme.AppCompat">
+        <item name="colorPrimary">#0F172A</item>
+        <item name="colorPrimaryDark">#0B1120</item>
+        <item name="colorAccent">#3B82F6</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="colorControlNormal">#FFFFFF</item>
+        <item name="android:fitsSystemWindows">true</item>
+        <item name="windowActionBar">true</item>
+        <item name="windowNoTitle">false</item>
+    </style>
 </resources>

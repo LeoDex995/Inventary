@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.example.inventary.data.dao.GastoDao
 import com.example.inventary.data.dao.LoteDao
 import com.example.inventary.data.dao.MonedaDao
 import com.example.inventary.data.dao.MovimientoDao
@@ -14,6 +15,7 @@ import com.example.inventary.data.dao.ProductoDao
 import com.example.inventary.data.dao.UsuarioDao
 import com.example.inventary.data.dao.VentaDao
 import com.example.inventary.data.entity.DetalleVenta
+import com.example.inventary.data.entity.Gasto
 import com.example.inventary.data.entity.Lote
 import com.example.inventary.data.entity.MiembroNegocio
 import com.example.inventary.data.entity.Moneda
@@ -432,6 +434,31 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
     }
 }
 
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS gastos (
+                id TEXT NOT NULL PRIMARY KEY,
+                negocio_id TEXT NOT NULL,
+                usuario_id TEXT NOT NULL,
+                titulo TEXT NOT NULL,
+                monto REAL NOT NULL,
+                descripcion TEXT,
+                fecha_gasto INTEGER NOT NULL,
+                sincronizado INTEGER NOT NULL DEFAULT 0
+            )
+        """.trimIndent())
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_gastos_negocio_id_fecha_gasto ON gastos (negocio_id, fecha_gasto)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_gastos_usuario_id ON gastos (usuario_id)")
+
+        db.execSQL("ALTER TABLE ventas ADD COLUMN anio_venta INTEGER NOT NULL DEFAULT 2026")
+        db.execSQL("DROP INDEX IF EXISTS index_ventas_id_negocio_numero_venta")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_ventas_id_negocio_anio_venta_numero_venta ON ventas(id_negocio, anio_venta, numero_venta)")
+
+        db.execSQL("ALTER TABLE movimientos ADD COLUMN costo_unitario REAL NOT NULL DEFAULT 0.0")
+    }
+}
+
 @Database(
     entities = [
         Usuario::class,
@@ -442,9 +469,10 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
         Movimiento::class,
         Venta::class,
         DetalleVenta::class,
-        Moneda::class
+        Moneda::class,
+        Gasto::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class InventaryDatabase : RoomDatabase() {
@@ -455,6 +483,7 @@ abstract class InventaryDatabase : RoomDatabase() {
     abstract fun movimientoDao(): MovimientoDao
     abstract fun ventaDao(): VentaDao
     abstract fun monedaDao(): MonedaDao
+    abstract fun gastoDao(): GastoDao
 
     companion object {
         @Volatile
@@ -467,7 +496,7 @@ abstract class InventaryDatabase : RoomDatabase() {
                     InventaryDatabase::class.java,
                     "inventary_database"
                 )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
 
                 if (com.example.inventary.BuildConfig.DEBUG) {
                     builder.fallbackToDestructiveMigration()

@@ -52,7 +52,16 @@ class SalesRepository(
     }
 
     fun getSalesHistory(negocioId: Long): Flow<List<Venta>> {
-        return ventaDao.getVentasPorNegocio(negocioId)
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val inicio = cal.timeInMillis
+        cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        val fin = cal.timeInMillis
+        return ventaDao.getVentasDelDiaFlow(negocioId, inicio, fin)
     }
 
     suspend fun getHistoricalSaleDetails(idVenta: Long): List<DetalleVentaConProducto> {
@@ -111,6 +120,9 @@ class SalesRepository(
                         }
                     }
 
+                    val cal = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
+                    val anioVenta = cal.get(java.util.Calendar.YEAR)
+
                     val params = buildJsonObject {
                         put("p_negocio_id", negocioUid)
                         put("p_fecha_venta", timestamp)
@@ -119,6 +131,7 @@ class SalesRepository(
                         if (notas != null) put("p_notas", notas)
                         put("p_items", pItems)
                         put("p_descuento", descuento)
+                        put("p_anio_venta", anioVenta)
                     }
 
                     val rpcResponse = supabase.postgrest.rpc("procesar_venta_fefo", params).decodeAs<VentaRpcResponse>()
@@ -272,13 +285,16 @@ class SalesRepository(
                 (montoRecibido - totalVenta).coerceAtLeast(0.0)
             } else null
 
-            val nextNumeroVenta = ventaDao.getNextNumeroVenta(negocioId)
+            val cal = java.util.Calendar.getInstance().apply { timeInMillis = timestamp }
+            val anioVenta = cal.get(java.util.Calendar.YEAR)
+            val nextNumeroVenta = ventaDao.getNextNumeroVenta(negocioId, anioVenta)
             val cleanNotas = notas?.trim()?.ifBlank { null }
 
             val venta = Venta(
                 supabase_id = java.util.UUID.randomUUID().toString(),
                 id_negocio = negocioId,
                 id_usuario = userId,
+                anio_venta = anioVenta,
                 numero_venta = nextNumeroVenta,
                 fecha_venta = timestamp,
                 total_venta = totalVenta,
@@ -390,6 +406,7 @@ class SalesRepository(
                             id_usuario = userId,
                             tipo_movimiento = TipoMovimiento.MERMA,
                             cantidad = cantidad,
+                            costo_unitario = targetLote.costo_unitario,
                             precio_venta_total = 0.0,
                             motivo = "Merma: ${motivo.trim()}",
                             fecha_movimiento = timestamp,
@@ -417,6 +434,7 @@ class SalesRepository(
                                 id_usuario = userId,
                                 tipo_movimiento = TipoMovimiento.MERMA,
                                 cantidad = aDescontar,
+                                costo_unitario = lote.costo_unitario,
                                 precio_venta_total = 0.0,
                                 motivo = "Merma: ${motivo.trim()}",
                                 fecha_movimiento = timestamp,

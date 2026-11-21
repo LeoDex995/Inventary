@@ -10,6 +10,7 @@ import com.example.inventary.data.dao.ProductoDao
 import com.example.inventary.data.dao.UsuarioDao
 import com.example.inventary.data.dao.VentaDao
 import com.example.inventary.data.entity.DetalleVenta
+import com.example.inventary.data.entity.Gasto
 import com.example.inventary.data.entity.Lote
 import com.example.inventary.data.entity.Moneda
 import com.example.inventary.data.entity.Movimiento
@@ -17,6 +18,7 @@ import com.example.inventary.data.entity.Producto
 import com.example.inventary.data.entity.TipoMovimiento
 import com.example.inventary.data.entity.Venta
 import com.example.inventary.data.remote.dto.DetalleVentaDto
+import com.example.inventary.data.remote.dto.GastoDto
 import com.example.inventary.data.remote.dto.LoteDto
 import com.example.inventary.data.remote.dto.MonedaDto
 import com.example.inventary.data.remote.dto.MovimientoDto
@@ -244,6 +246,7 @@ class SyncRepository(
                     if (existing.sync_status != "PENDING_SYNC") {
                         ventaDao.updateVenta(
                             existing.copy(
+                                anio_venta = dto.anio_venta,
                                 numero_venta = dto.numero_venta ?: existing.numero_venta,
                                 total_venta = dto.total_venta,
                                 costo_total = dto.costo_total,
@@ -258,12 +261,13 @@ class SyncRepository(
                         )
                     }
                 } else {
-                    val assignedNumero = dto.numero_venta ?: ventaDao.getNextNumeroVenta(localNegocioId)
+                    val assignedNumero = dto.numero_venta ?: ventaDao.getNextNumeroVenta(localNegocioId, dto.anio_venta)
                     ventaDao.insertVenta(
                         Venta(
                             supabase_id = dto.id,
                             id_negocio = localNegocioId,
                             id_usuario = userId,
+                            anio_venta = dto.anio_venta,
                             numero_venta = assignedNumero,
                             fecha_venta = dto.fecha_venta,
                             total_venta = dto.total_venta,
@@ -348,6 +352,7 @@ class SyncRepository(
                                 id_usuario = userId,
                                 tipo_movimiento = tipo,
                                 cantidad = dto.cantidad,
+                                costo_unitario = dto.costo_unitario,
                                 precio_venta_total = dto.precio_venta_total,
                                 motivo = dto.motivo,
                                 fecha_movimiento = dto.fecha_movimiento,
@@ -365,6 +370,7 @@ class SyncRepository(
                             id_usuario = userId,
                             tipo_movimiento = tipo,
                             cantidad = dto.cantidad,
+                            costo_unitario = dto.costo_unitario,
                             precio_venta_total = dto.precio_venta_total,
                             motivo = dto.motivo,
                             fecha_movimiento = dto.fecha_movimiento,
@@ -376,7 +382,30 @@ class SyncRepository(
             }
         }
 
-        // 6. Reconciliar lotes eliminados en Supabase (SYNC-03)
+        // 6. Sincronizar Gastos
+        runCatching {
+            val remoteGastos = supabase.postgrest["gastos"].select {
+                filter { eq("negocio_id", negocioUid) }
+            }.decodeList<GastoDto>()
+
+            database.withTransaction {
+                val entities = remoteGastos.map { g ->
+                    Gasto(
+                        id = g.id,
+                        negocio_id = g.negocio_id,
+                        usuario_id = g.usuario_id,
+                        titulo = g.titulo,
+                        monto = g.monto,
+                        descripcion = g.descripcion,
+                        fecha_gasto = g.fecha_gasto,
+                        sincronizado = true
+                    )
+                }
+                database.gastoDao().insertGastos(entities)
+            }
+        }
+
+        // 7. Reconciliar lotes eliminados en Supabase (SYNC-03)
         val remoteLoteIds = remoteLotes.map { it.id }.toSet()
         val localLotes = loteDao.getLotesByNegocioSync(localNegocioId)
         for (localLote in localLotes) {
@@ -474,6 +503,7 @@ class SyncRepository(
             usuario_id = userUid,
             tipo_movimiento = movimiento.tipo_movimiento.name,
             cantidad = movimiento.cantidad,
+            costo_unitario = movimiento.costo_unitario,
             precio_venta_total = movimiento.precio_venta_total,
             motivo = movimiento.motivo,
             fecha_movimiento = movimiento.fecha_movimiento
@@ -493,6 +523,7 @@ class SyncRepository(
             id = venta.supabase_id,
             negocio_id = negocio.supabase_id,
             usuario_id = userUid,
+            anio_venta = venta.anio_venta,
             numero_venta = venta.numero_venta,
             fecha_venta = venta.fecha_venta,
             total_venta = venta.total_venta,
@@ -548,6 +579,24 @@ class SyncRepository(
         val pendingMovimientos = movimientoDao.getPendingSyncMovimientos(negocioId)
         for (mov in pendingMovimientos) {
             pushMovimiento(mov)
+        }
+
+        val pendingGastos = database.gastoDao().getGastosPendientesSync()
+        for (gasto in pendingGastos) {
+            try {
+                supabase.postgrest["gastos"].upsert(
+                    GastoDto(
+                        id = gasto.id,
+                        negocio_id = gasto.negocio_id,
+                        usuario_id = gasto.usuario_id,
+                        titulo = gasto.titulo,
+                        monto = gasto.monto,
+                        descripcion = gasto.descripcion,
+                        fecha_gasto = gasto.fecha_gasto
+                    )
+                )
+                database.gastoDao().marcarSincronizado(gasto.id)
+            } catch (_: Exception) {}
         }
     }
 

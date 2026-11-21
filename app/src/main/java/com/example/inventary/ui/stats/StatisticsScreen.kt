@@ -26,13 +26,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.inventary.data.dao.ReporteProductoSalida
+import com.example.inventary.data.entity.Gasto
 import com.example.inventary.data.entity.Venta
 import com.example.inventary.ui.sales.components.VentaDetailDialog
 import com.example.inventary.ui.theme.*
 import com.example.inventary.ui.util.AppCurrencyFormatter
 import com.example.inventary.ui.util.LocalCurrency
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -52,7 +51,7 @@ fun StatisticsScreen(
     val shortDateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val dateTimeFormat = remember { SimpleDateFormat("dd/MM/yyyy • hh:mm a", Locale.getDefault()) }
 
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0: Salida de Productos, 1: Ventas / Tickets
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0: Salidas, 1: Tickets, 2: Gastos
     var showStartDatePicker by rememberSaveable { mutableStateOf(false) }
     var showEndDatePicker by rememberSaveable { mutableStateOf(false) }
     var tempStartMillis by rememberSaveable { mutableLongStateOf(uiState.filter.startMillis) }
@@ -260,7 +259,7 @@ fun StatisticsScreen(
                 }
             }
 
-            // 2. KPIs Financieros y de Salida de Mercancía
+            // 2. KPIs Financieros y Operativos
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -276,12 +275,12 @@ fun StatisticsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     ReportKpiCard(
-                        title = "Ganancia Neta",
-                        value = currencyFormat.format(uiState.utilidadNeta),
-                        subtitle = String.format(Locale.getDefault(), "Margen: %.1f%%", uiState.margenPorcentaje),
-                        icon = Icons.AutoMirrored.Filled.TrendingUp,
-                        iconColor = StockGood,
-                        iconBg = StockGoodBg,
+                        title = "Costo FEFO",
+                        value = currencyFormat.format(uiState.costosTotales),
+                        subtitle = "Costo de lo vendido",
+                        icon = Icons.Filled.Inventory,
+                        iconColor = AmberTertiaryLight,
+                        iconBg = AmberTertiaryContainerLight.copy(alpha = 0.6f),
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -294,22 +293,85 @@ fun StatisticsScreen(
                 ) {
                     ReportKpiCard(
                         title = "Unidades Salientes",
-                        value = "${uiState.totalUnidadesSalientes} uds",
-                        subtitle = "${uiState.productosSalientes.size} productos distintos",
+                        value = "${uiState.unidadesSalientesTotales} uds",
+                        subtitle = "${uiState.unidadesVendidas} vend. · ${uiState.unidadesMermadas} merma · ${uiState.unidadesLotesEliminados} elim.",
                         icon = Icons.Filled.Outbox,
                         iconColor = TealSecondaryLight,
                         iconBg = TealSecondaryContainerLight.copy(alpha = 0.6f),
                         modifier = Modifier.weight(1f)
                     )
                     ReportKpiCard(
-                        title = "Costo FEFO",
-                        value = currencyFormat.format(uiState.costosTotales),
-                        subtitle = "Costo de lo vendido",
-                        icon = Icons.Filled.Inventory,
-                        iconColor = AmberTertiaryLight,
-                        iconBg = AmberTertiaryContainerLight.copy(alpha = 0.6f),
+                        title = "Gastos y Pérdidas",
+                        value = currencyFormat.format(uiState.totalEgresosYPerdidas),
+                        subtitle = "Gastos: ${currencyFormat.format(uiState.totalGastosOperativos)} · Pérd.: ${currencyFormat.format(uiState.costoMermas + uiState.costoLotesEliminados)}",
+                        icon = Icons.Filled.MoneyOff,
+                        iconColor = MaterialTheme.colorScheme.error,
+                        iconBg = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
                         modifier = Modifier.weight(1f)
                     )
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                // Tarjeta de Balance Neto
+                val isPositiveBalance = uiState.balanceNetoReal >= 0.0
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    if (isPositiveBalance) StockGoodBg
+                                    else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isPositiveBalance) Icons.AutoMirrored.Filled.TrendingUp else Icons.Filled.TrendingDown,
+                                contentDescription = null,
+                                tint = if (isPositiveBalance) StockGood else MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Balance Neto Real",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = currencyFormat.format(uiState.balanceNetoReal),
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isPositiveBalance) StockGood else MaterialTheme.colorScheme.error
+                            )
+                            Text(
+                                text = String.format(
+                                    Locale.getDefault(),
+                                    "Ganancia bruta: %s  •  Margen: %.1f%%",
+                                    currencyFormat.format(uiState.gananciaBrutaVentas),
+                                    uiState.margenPorcentaje
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
 
@@ -370,7 +432,7 @@ fun StatisticsScreen(
                 }
             }
 
-            // 4. Pestañas de Detalle: Salida de Productos vs Tickets Emitidos
+            // 4. Pestañas de Detalle (3 Pestañas: Salidas, Tickets, Gastos)
             item {
                 PrimaryTabRow(
                     selectedTabIndex = selectedTab,
@@ -381,7 +443,7 @@ fun StatisticsScreen(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         text = {
-                            Text("Salida de Productos (${uiState.productosSalientes.size})")
+                            Text("Salidas (${uiState.salidasCombinadas.size})")
                         }
                     )
                     Tab(
@@ -391,46 +453,107 @@ fun StatisticsScreen(
                             Text("Tickets (${uiState.ventasEnRango.size})")
                         }
                     )
+                    Tab(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        text = {
+                            Text("Gastos (${uiState.gastosEnRango.size})")
+                        }
+                    )
                 }
             }
 
-            if (selectedTab == 0) {
-                if (uiState.productosSalientes.isEmpty()) {
-                    item {
-                        EmptyReportBox(
-                            message = "No se registraron salidas de productos en las fechas seleccionadas."
-                        )
-                    }
-                } else {
-                    itemsIndexed(
-                        items = uiState.productosSalientes,
-                        key = { _, item -> item.id_producto }
-                    ) { index, item ->
-                        ProductOutputReportCard(
-                            rank = index + 1,
-                            item = item,
-                            currencyFormat = currencyFormat
-                        )
+            when (selectedTab) {
+                0 -> {
+                    // PESTAÑA 0: SALIDAS UNIFICADAS
+                    if (uiState.salidasCombinadas.isEmpty()) {
+                        item {
+                            EmptyReportBox(
+                                message = "No se registraron salidas de inventario en el periodo seleccionado."
+                            )
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = uiState.salidasCombinadas,
+                            key = { _, item -> item.id }
+                        ) { index, item ->
+                            SalidaReportCard(
+                                item = item,
+                                currencyFormat = currencyFormat,
+                                dateTimeFormat = dateTimeFormat
+                            )
+                        }
                     }
                 }
-            } else {
-                if (uiState.ventasEnRango.isEmpty()) {
-                    item {
-                        EmptyReportBox(
-                            message = "No hay tickets de venta registrados en este periodo."
-                        )
+                1 -> {
+                    // PESTAÑA 1: TICKETS
+                    if (uiState.ventasEnRango.isEmpty()) {
+                        item {
+                            EmptyReportBox(
+                                message = "No hay tickets de venta registrados en este periodo."
+                            )
+                        }
+                    } else {
+                        items(
+                            items = uiState.ventasEnRango,
+                            key = { it.id_venta }
+                        ) { venta ->
+                            SaleReportTicketRow(
+                                venta = venta,
+                                currencyFormat = currencyFormat,
+                                dateTimeFormat = dateTimeFormat,
+                                onClick = { viewModel.loadTicketDetails(venta) }
+                            )
+                        }
                     }
-                } else {
-                    items(
-                        items = uiState.ventasEnRango,
-                        key = { it.id_venta }
-                    ) { venta ->
-                        SaleReportTicketRow(
-                            venta = venta,
-                            currencyFormat = currencyFormat,
-                            dateTimeFormat = dateTimeFormat,
-                            onClick = { viewModel.loadTicketDetails(venta) }
-                        )
+                }
+                2 -> {
+                    // PESTAÑA 2: GASTOS
+                    if (uiState.gastosEnRango.isEmpty()) {
+                        item {
+                            EmptyReportBox(
+                                message = "No se registraron gastos operativos en este periodo."
+                            )
+                        }
+                    } else {
+                        item {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Total de Gastos Operativos:",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = currencyFormat.format(uiState.totalGastosOperativos),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                }
+                            }
+                        }
+
+                        items(
+                            items = uiState.gastosEnRango,
+                            key = { it.id }
+                        ) { gasto ->
+                            GastoReportRow(
+                                gasto = gasto,
+                                currencyFormat = currencyFormat,
+                                dateTimeFormat = dateTimeFormat
+                            )
+                        }
                     }
                 }
             }
@@ -501,10 +624,10 @@ private fun ReportKpiCard(
 }
 
 @Composable
-private fun ProductOutputReportCard(
-    rank: Int,
-    item: ReporteProductoSalida,
-    currencyFormat: AppCurrencyFormatter
+private fun SalidaReportCard(
+    item: SalidaItem,
+    currencyFormat: AppCurrencyFormatter,
+    dateTimeFormat: SimpleDateFormat
 ) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -517,18 +640,128 @@ private fun ProductOutputReportCard(
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val (badgeLabel, badgeBg, badgeColor) = when (item.tipo) {
+                TipoSalidaItem.VENTA -> Triple("Venta", TealSecondaryContainerLight.copy(alpha = 0.6f), TealSecondaryLight)
+                TipoSalidaItem.MERMA -> Triple("Merma", AmberTertiaryContainerLight.copy(alpha = 0.6f), AmberTertiaryLight)
+                TipoSalidaItem.ELIMINACION_LOTE -> Triple("Lote Elim.", MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f), MaterialTheme.colorScheme.error)
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .clip(CircleShape)
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = when (item.tipo) {
+                        TipoSalidaItem.VENTA -> Icons.Filled.ShoppingCart
+                        TipoSalidaItem.MERMA -> Icons.Filled.RemoveShoppingCart
+                        TipoSalidaItem.ELIMINACION_LOTE -> Icons.Filled.DeleteSweep
+                    },
+                    contentDescription = null,
+                    tint = badgeColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Surface(
+                        shape = RoundedCornerShape(4.dp),
+                        color = badgeBg
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeColor,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = item.titulo,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!item.subtitulo.isNullOrBlank()) {
+                    Text(
+                        text = item.subtitulo,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (!item.motivo.isNullOrBlank()) {
+                    Text(
+                        text = "Motivo: ${item.motivo}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = "${item.unidades} uds",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (item.tipo == TipoSalidaItem.VENTA) {
+                        "+${currencyFormat.format(item.montoOPerdida)}"
+                    } else {
+                        "-${currencyFormat.format(item.montoOPerdida)}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (item.tipo == TipoSalidaItem.VENTA) StockGood else MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun GastoReportRow(
+    gasto: Gasto,
+    currencyFormat: AppCurrencyFormatter,
+    dateTimeFormat: SimpleDateFormat
+) {
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "#$rank",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                Icon(
+                    Icons.Filled.MoneyOff,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
                 )
             }
 
@@ -536,64 +769,34 @@ private fun ProductOutputReportCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = item.producto_nombre,
+                    text = gasto.titulo,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = buildString {
-                        append(item.categoria)
-                        if (item.codigo_barras.isNotBlank()) {
-                            append(" • #${item.codigo_barras}")
-                        }
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = TealSecondaryContainerLight.copy(alpha = 0.6f)
-                    ) {
-                        Text(
-                            text = "${item.unidades_vendidas} uds vendidas",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = TealSecondaryLight,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(6.dp),
-                        color = StockGoodBg
-                    ) {
-                        Text(
-                            text = "+${currencyFormat.format(item.ganancia_neta)} utilidad",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = StockGood,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                        )
-                    }
+                if (!gasto.descripcion.isNullOrBlank()) {
+                    Text(
+                        text = gasto.descripcion,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
+                Text(
+                    text = dateTimeFormat.format(Date(gasto.fecha_gasto)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                )
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = currencyFormat.format(item.ingresos_generados),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "Costo: ${currencyFormat.format(item.costo_total)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            Spacer(modifier = Modifier.width(8.dp))
+
+            Text(
+                text = "-${currencyFormat.format(gasto.monto)}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.error
+            )
         }
     }
 }
@@ -620,7 +823,7 @@ private fun SaleReportTicketRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                val metodoLabel = when (venta.metodo_pago) {
+                val metodoLabel = when (venta.metodo_pago.uppercase()) {
                     "EFECTIVO" -> "Efectivo"
                     "TARJETA" -> "Tarjeta"
                     "TRANSFERENCIA" -> "Transferencia"

@@ -5,8 +5,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.inventary.data.SessionManager
 import com.example.inventary.data.dao.DetalleVentaConProducto
+import com.example.inventary.data.dao.GastoDao
+import com.example.inventary.data.dao.MovimientoConDetalle
+import com.example.inventary.data.dao.MovimientoDao
 import com.example.inventary.data.dao.ReporteProductoSalida
 import com.example.inventary.data.dao.VentaDao
+import com.example.inventary.data.entity.Gasto
+import com.example.inventary.data.entity.TipoMovimiento
 import com.example.inventary.data.entity.Venta
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
@@ -33,26 +39,62 @@ data class DateRangeFilter(
     val endMillis: Long
 )
 
+enum class TipoSalidaItem {
+    VENTA,
+    MERMA,
+    ELIMINACION_LOTE
+}
+
+data class SalidaItem(
+    val id: String,
+    val tipo: TipoSalidaItem,
+    val titulo: String,
+    val subtitulo: String?,
+    val unidades: Int,
+    val montoOPerdida: Double,
+    val motivo: String? = null,
+    val fecha: Long
+)
+
 data class SalesReportUiState(
     val filter: DateRangeFilter,
     val ingresosTotales: Double = 0.0,
     val costosTotales: Double = 0.0,
     val cantidadVentas: Int = 0,
-    val totalUnidadesSalientes: Int = 0,
+    val unidadesVendidas: Int = 0,
+    val unidadesMermadas: Int = 0,
+    val costoMermas: Double = 0.0,
+    val unidadesLotesEliminados: Int = 0,
+    val costoLotesEliminados: Double = 0.0,
+    val totalGastosOperativos: Double = 0.0,
+    val cantidadGastos: Int = 0,
     val productosSalientes: List<ReporteProductoSalida> = emptyList(),
+    val salidasCombinadas: List<SalidaItem> = emptyList(),
     val ventasEnRango: List<Venta> = emptyList(),
+    val gastosEnRango: List<Gasto> = emptyList(),
     val ingresosPorMetodoPago: Map<String, Double> = emptyMap()
 ) {
-    val utilidadNeta: Double
+    val gananciaBrutaVentas: Double
         get() = ingresosTotales - costosTotales
 
+    val unidadesSalientesTotales: Int
+        get() = unidadesVendidas + unidadesMermadas + unidadesLotesEliminados
+
+    val totalEgresosYPerdidas: Double
+        get() = totalGastosOperativos + costoMermas + costoLotesEliminados
+
+    val balanceNetoReal: Double
+        get() = gananciaBrutaVentas - totalEgresosYPerdidas
+
     val margenPorcentaje: Double
-        get() = if (ingresosTotales > 0.0) ((ingresosTotales - costosTotales) / ingresosTotales) * 100.0 else 0.0
+        get() = if (ingresosTotales > 0.0) (gananciaBrutaVentas / ingresosTotales) * 100.0 else 0.0
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class StatisticsViewModel(
     private val ventaDao: VentaDao,
+    private val movimientoDao: MovimientoDao,
+    private val gastoDao: GastoDao,
     sessionManager: SessionManager
 ) : ViewModel() {
 
@@ -75,29 +117,89 @@ class StatisticsViewModel(
 
     val uiState: StateFlow<SalesReportUiState> = combine(
         sessionManager.activeNegocioId.filterNotNull(),
+        sessionManager.activeNegocioUid,
         _dateFilter
-    ) { negocioId, filter ->
-        Pair(negocioId, filter)
-    }.flatMapLatest { (negocioId, filter) ->
+    ) { negocioId, negocioUid, filter ->
+        Triple(negocioId, negocioUid, filter)
+    }.flatMapLatest { (negocioId, negocioUid, filter) ->
+        val gastosFlow = if (!negocioUid.isNullOrBlank()) {
+            gastoDao.getGastosPorRangoFlow(negocioUid, filter.startMillis, filter.endMillis)
+        } else {
+            flowOf(emptyList())
+        }
+
         combine(
             ventaDao.getVentasPorRango(negocioId, filter.startMillis, filter.endMillis),
-            ventaDao.getReporteSalidaProductos(negocioId, filter.startMillis, filter.endMillis)
-        ) { ventas, productos ->
+            ventaDao.getReporteSalidaProductos(negocioId, filter.startMillis, filter.endMillis),
+            movimientoDao.getMermasYEliminacionesDetalladasPorRango(negocioId, filter.startMillis, filter.endMillis),
+            gastosFlow
+        ) { ventas, productos, movimientos, gastos ->
             val ingresos = ventas.sumOf { it.total_venta }
             val costos = ventas.sumOf { it.costo_total }
-            val totalUnidades = productos.sumOf { it.unidades_vendidas }
+            val totalUnidadesVendidas = productos.sumOf { it.unidades_vendidas }
+
+            val mermas = movimientos.filter { it.tipo_movimiento == TipoMovimiento.MERMA }
+            val unidadesMermadas = mermas.sumOf { it.cantidad }
+            val costoMermas = mermas.sumOf { it.cantidad * it.costo_unitario }
+
+            val eliminaciones = movimientos.filter { it.tipo_movimiento == TipoMovimiento.ELIMINACION_LOTE }
+            val unidadesLotesElim = eliminaciones.sumOf { it.cantidad }
+            val costoLotesElim = eliminaciones.sumOf { it.cantidad * it.costo_unitario }
+
+            val totalGastos = gastos.sumOf { it.monto }
+
             val porMetodo = ventas
                 .groupBy { it.metodo_pago }
                 .mapValues { (_, list) -> list.sumOf { it.total_venta } }
+
+            // Unificar lista de Salidas (Ventas por producto + Mermas + Eliminaciones de lotes)
+            val salidasList = mutableListOf<SalidaItem>()
+            productos.forEach { p ->
+                salidasList.add(
+                    SalidaItem(
+                        id = "prod-${p.id_producto}",
+                        tipo = TipoSalidaItem.VENTA,
+                        titulo = p.producto_nombre,
+                        subtitulo = p.categoria,
+                        unidades = p.unidades_vendidas,
+                        montoOPerdida = p.ingresos_generados,
+                        motivo = null,
+                        fecha = filter.endMillis
+                    )
+                )
+            }
+            movimientos.forEach { m ->
+                salidasList.add(
+                    SalidaItem(
+                        id = "mov-${m.id_movimiento}",
+                        tipo = if (m.tipo_movimiento == TipoMovimiento.MERMA) TipoSalidaItem.MERMA else TipoSalidaItem.ELIMINACION_LOTE,
+                        titulo = m.producto_nombre ?: if (m.tipo_movimiento == TipoMovimiento.MERMA) "Producto Mermado" else "Lote Dado de Baja",
+                        subtitulo = m.producto_categoria,
+                        unidades = m.cantidad,
+                        montoOPerdida = m.cantidad * m.costo_unitario,
+                        motivo = m.motivo,
+                        fecha = m.fecha_movimiento
+                    )
+                )
+            }
+            salidasList.sortByDescending { it.fecha }
 
             SalesReportUiState(
                 filter = filter,
                 ingresosTotales = ingresos,
                 costosTotales = costos,
                 cantidadVentas = ventas.size,
-                totalUnidadesSalientes = totalUnidades,
+                unidadesVendidas = totalUnidadesVendidas,
+                unidadesMermadas = unidadesMermadas,
+                costoMermas = costoMermas,
+                unidadesLotesEliminados = unidadesLotesElim,
+                costoLotesEliminados = costoLotesElim,
+                totalGastosOperativos = totalGastos,
+                cantidadGastos = gastos.size,
                 productosSalientes = productos,
+                salidasCombinadas = salidasList,
                 ventasEnRango = ventas,
+                gastosEnRango = gastos,
                 ingresosPorMetodoPago = porMetodo
             )
         }
@@ -256,14 +358,15 @@ class StatisticsViewModel(
 
 class StatisticsViewModelFactory(
     private val ventaDao: VentaDao,
+    private val movimientoDao: MovimientoDao,
+    private val gastoDao: GastoDao,
     private val sessionManager: SessionManager
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(StatisticsViewModel::class.java)) {
-            return StatisticsViewModel(ventaDao, sessionManager) as T
+            return StatisticsViewModel(ventaDao, movimientoDao, gastoDao, sessionManager) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }
 }
-
