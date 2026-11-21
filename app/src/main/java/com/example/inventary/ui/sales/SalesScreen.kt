@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.inventary.data.dao.DetalleVentaConProducto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.Venta
+import com.example.inventary.ui.components.ProductThumbnail
 import com.example.inventary.ui.sales.components.VentaDetailDialog
 import com.example.inventary.ui.theme.StockEmpty
 import com.example.inventary.ui.theme.StockEmptyBg
@@ -567,24 +568,17 @@ fun CartItemCard(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Icono / Avatar del producto
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isConflict) MaterialTheme.colorScheme.error.copy(alpha = 0.15f)
-                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = item.producto.nombre.take(1).uppercase(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isConflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                }
+                // Icono / Thumbnail del producto
+                ProductThumbnail(
+                    imageUrl = item.producto.imagen_url,
+                    nombre = item.producto.nombre,
+                    size = 46.dp,
+                    shape = CircleShape,
+                    showInitialFallback = true,
+                    backgroundColor = if (isConflict) MaterialTheme.colorScheme.error.copy(alpha = 0.15f)
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    iconColor = if (isConflict) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 
@@ -1073,6 +1067,13 @@ fun CatalogModalSheet(
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                ProductThumbnail(
+                                    imageUrl = item.producto.imagen_url,
+                                    nombre = item.producto.nombre,
+                                    size = 44.dp,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = item.producto.nombre,

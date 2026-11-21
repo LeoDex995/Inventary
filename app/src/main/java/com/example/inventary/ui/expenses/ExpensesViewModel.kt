@@ -9,6 +9,7 @@ import com.example.inventary.data.entity.Lote
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.repository.ExpenseRepository
 import com.example.inventary.data.repository.SalesRepository
+import com.example.inventary.ui.util.ErrorMessageParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -124,7 +125,7 @@ class ExpensesViewModel(
                 onResult(true, "Gasto registrado correctamente")
             }.onFailure { e ->
                 _isSubmittingGasto.value = false
-                onResult(false, e.localizedMessage ?: "Error al registrar el gasto")
+                onResult(false, ErrorMessageParser.parse(e, "Error al registrar el gasto"))
             }
         }
     }
@@ -141,7 +142,7 @@ class ExpensesViewModel(
             result.onSuccess {
                 onResult(true, "Gasto eliminado correctamente")
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al eliminar el gasto")
+                onResult(false, ErrorMessageParser.parse(e, "Error al eliminar el gasto"))
             }
         }
     }
@@ -244,7 +245,7 @@ class ExpensesViewModel(
                 onComplete(true, "Merma de $cantidad uds registrada correctamente")
             }.onFailure { e ->
                 _isProcessingMerma.value = false
-                onComplete(false, e.localizedMessage ?: "Error al registrar la merma")
+                onComplete(false, ErrorMessageParser.parse(e, "Error al registrar la merma"))
             }
         }
     }

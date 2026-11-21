@@ -11,6 +11,7 @@ import com.example.inventary.data.remote.dto.CartPresenceItem
 import com.example.inventary.data.remote.dto.PosPresencePayload
 import com.example.inventary.data.repository.SalesRepository
 import com.example.inventary.data.repository.SyncRepository
+import com.example.inventary.ui.util.ErrorMessageParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -385,7 +386,7 @@ class SalesViewModel(
                 onComplete(true, null)
             }.onFailure { e ->
                 _isProcessingSale.value = false
-                onComplete(false, e.localizedMessage ?: "Error desconocido al procesar la venta")
+                onComplete(false, ErrorMessageParser.parse(e, "Error desconocido al procesar la venta"))
             }
         }
     }
@@ -473,7 +474,7 @@ class SalesViewModel(
                 onComplete(true, "Merma de $cantidad uds registrada correctamente")
             }.onFailure { e ->
                 _isProcessingMerma.value = false
-                onComplete(false, e.localizedMessage ?: "Error al registrar la merma")
+                onComplete(false, ErrorMessageParser.parse(e, "Error al registrar la merma"))
             }
         }
     }

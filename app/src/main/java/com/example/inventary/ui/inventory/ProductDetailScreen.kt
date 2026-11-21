@@ -15,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.ui.components.ProductThumbnail
 import com.example.inventary.ui.theme.StockEmpty
 import com.example.inventary.ui.theme.StockEmptyBg
 import com.example.inventary.ui.theme.StockGood
@@ -147,20 +148,12 @@ fun ProductDetailScreen(
                     ) {
                         Column(modifier = Modifier.padding(20.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(56.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primaryContainer),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Inventory2,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(32.dp),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                                ProductThumbnail(
+                                    imageUrl = productoConStock.producto.imagen_url,
+                                    nombre = productoConStock.producto.nombre,
+                                    size = 56.dp,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
                                 Spacer(modifier = Modifier.width(16.dp))
                                 Column {
                                     Text(

@@ -167,7 +167,7 @@ class AuthRepository(
         usuarioDao.updateUsuario(user.copy(avatar_url = publicUrl, updated_at = System.currentTimeMillis()))
 
         runCatching {
-            supabase.postgrest["perfiles_usuario"].update(mapOf("foto_url" to publicUrl)) {
+            supabase.postgrest["perfiles_usuario"].update(mapOf("avatar_url" to publicUrl)) {
                 filter { eq("id", uid) }
             }
         }

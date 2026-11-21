@@ -33,11 +33,10 @@ data class PerfilUsuarioRemote(
     val nombre_usuario: String,
     val correo: String,
     val avatar_url: String? = null,
-    val foto_url: String? = null,
     val portada_url: String? = null,
     val descripcion: String? = null
 ) {
-    val resolvedAvatar: String? get() = foto_url ?: avatar_url
+    val resolvedAvatar: String? get() = avatar_url
 }
 
 @Serializable
@@ -341,7 +340,7 @@ class BusinessRepository(
     suspend fun obtenerMiembros(negocioUid: String): Result<List<MiembroDetalleRemote>> {
         return runCatching {
             supabase.postgrest.from("miembros_negocio").select(
-                columns = Columns.raw("id, rol, activo, usuario_id, perfil:perfiles_usuario(id, nombre_usuario, correo, foto_url, avatar_url, portada_url, descripcion)")
+                columns = Columns.raw("id, rol, activo, usuario_id, perfil:perfiles_usuario(id, nombre_usuario, correo, avatar_url, portada_url, descripcion)")
             ) {
                 filter {
                     eq("negocio_id", negocioUid)

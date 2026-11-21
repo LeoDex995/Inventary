@@ -1,8 +1,16 @@
 package com.example.inventary.ui.inventory
 
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -11,11 +19,19 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.canhub.cropper.CropImageContract
+import com.canhub.cropper.CropImageContractOptions
+import com.example.inventary.ui.util.ImageUploadHelper
 import com.example.inventary.ui.util.LocalCurrency
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,6 +46,8 @@ fun EditProductScreen(
     val productoConStock = productos.find { it.producto.id_producto == productoId }
     val operationError by viewModel.operationError.collectAsStateWithLifecycle()
     val currency = LocalCurrency.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -41,6 +59,58 @@ fun EditProductScreen(
     var categoria by rememberSaveable { mutableStateOf(productoConStock?.producto?.categoria ?: "") }
     var codigoBarras by rememberSaveable { mutableStateOf(productoConStock?.producto?.codigo_barras ?: "") }
     var precioVenta by rememberSaveable { mutableStateOf(productoConStock?.producto?.precio_venta?.toString() ?: "") }
+    var currentImageUrl by rememberSaveable { mutableStateOf(productoConStock?.producto?.imagen_url) }
+    var isUploadingImage by remember { mutableStateOf(false) }
+
+    val cropProductImageLauncher = rememberLauncherForActivityResult(CropImageContract()) { result ->
+        if (result.isSuccessful) {
+            val uri = result.uriContent
+            if (uri != null) {
+                isUploadingImage = true
+                scope.launch {
+                    try {
+                        val bytes = ImageUploadHelper.compressToWebp(context, uri, maxWidth = 512, maxHeight = 512)
+                        viewModel.uploadProductImage(productoId, bytes) { success, newUrl ->
+                            isUploadingImage = false
+                            if (success && newUrl != null) {
+                                currentImageUrl = newUrl
+                                Toast.makeText(context, "Foto de producto actualizada", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    } catch (e: Exception) {
+                        isUploadingImage = false
+                        Toast.makeText(context, "Error procesando imagen: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                    } finally {
+                        ImageUploadHelper.clearCropCache(context)
+                    }
+                }
+            }
+        } else {
+            ImageUploadHelper.clearCropCache(context)
+            val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
+            if (result.error != null && !isCancelled) {
+                Toast.makeText(context, "Error de recorte: ${result.error?.message}", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            if (!ImageUploadHelper.isWithinSizeLimit(context, uri)) {
+                Toast.makeText(context, "La imagen supera el límite de 5 MB", Toast.LENGTH_SHORT).show()
+            } else {
+                val options = ImageUploadHelper.buildCropOptions(
+                    context = context,
+                    aspectRatioX = 1,
+                    aspectRatioY = 1,
+                    title = "Recortar Foto de Producto"
+                )
+                cropProductImageLauncher.launch(CropImageContractOptions(uri, options))
+            }
+        }
+    }
 
     LaunchedEffect(scannedBarcode) {
         if (!scannedBarcode.isNullOrBlank()) {
@@ -49,14 +119,21 @@ fun EditProductScreen(
     }
 
     LaunchedEffect(productoConStock) {
-        if (productoConStock != null && nombre.isEmpty()) {
-            nombre = productoConStock.producto.nombre
-            categoria = productoConStock.producto.categoria
+        if (productoConStock != null) {
+            if (nombre.isEmpty()) {
+                nombre = productoConStock.producto.nombre
+            }
+            if (categoria.isEmpty()) {
+                categoria = productoConStock.producto.categoria
+            }
             if (codigoBarras.isEmpty()) {
                 codigoBarras = productoConStock.producto.codigo_barras
             }
             if (precioVenta.isEmpty()) {
                 precioVenta = productoConStock.producto.precio_venta.toString()
+            }
+            if (currentImageUrl == null && productoConStock.producto.imagen_url != null) {
+                currentImageUrl = productoConStock.producto.imagen_url
             }
         }
     }
@@ -81,10 +158,108 @@ fun EditProductScreen(
             modifier = Modifier
                 .padding(padding)
                 .fillMaxSize()
-                .padding(20.dp),
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Sección de Foto de Producto
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isUploadingImage) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Text("Subiendo foto...", style = MaterialTheme.typography.bodyMedium)
+                    } else if (!currentImageUrl.isNullOrBlank()) {
+                        AsyncImage(
+                            model = currentImageUrl,
+                            contentDescription = "Foto del producto",
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(12.dp)),
+                            contentScale = ContentScale.Crop
+                        )
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Foto del producto", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(
+                                    onClick = {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    contentPadding = PaddingValues(0.dp)
+                                ) {
+                                    Text("Cambiar", style = MaterialTheme.typography.labelMedium)
+                                }
+                                TextButton(
+                                    onClick = {
+                                        viewModel.removeProductImage(productoId) { success, _ ->
+                                            if (success) {
+                                                currentImageUrl = null
+                                                Toast.makeText(context, "Foto eliminada", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(0.dp),
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                                ) {
+                                    Text("Quitar", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.AddPhotoAlternate,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Foto del producto", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Opcional (1:1, máx 5 MB)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            },
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Subir Foto")
+                        }
+                    }
+                }
+            }
+
             if (operationError != null) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -181,7 +356,7 @@ fun EditProductScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = nombre.isNotBlank() && categoria.isNotBlank() && pVenta != null && pVenta >= 0.0
+                enabled = nombre.isNotBlank() && categoria.isNotBlank() && pVenta != null && pVenta >= 0.0 && !isUploadingImage
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

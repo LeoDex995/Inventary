@@ -7,6 +7,7 @@ import com.example.inventary.data.entity.LoteConProducto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.Usuario
 import com.example.inventary.data.repository.InventoryRepository
+import com.example.inventary.ui.util.ErrorMessageParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -179,14 +180,47 @@ class InventoryViewModel(
         _operationError.value = null
     }
 
-    fun addProducto(codigoBarras: String, nombre: String, categoria: String, precioVenta: Double = 0.0, onSuccess: () -> Unit) {
+    fun addProducto(
+        codigoBarras: String,
+        nombre: String,
+        categoria: String,
+        precioVenta: Double = 0.0,
+        imageBytes: ByteArray? = null,
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             _operationError.value = null
-            val result = repository.addProducto(codigoBarras, nombre, categoria, precioVenta)
+            val result = repository.addProducto(codigoBarras, nombre, categoria, precioVenta, imageBytes)
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
-                _operationError.value = e.localizedMessage ?: "Error al guardar el producto"
+                _operationError.value = ErrorMessageParser.parse(e, "Error al guardar el producto")
+            }
+        }
+    }
+
+    fun uploadProductImage(productoId: Long, imageBytes: ByteArray, onComplete: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.uploadProductImage(productoId, imageBytes)
+            result.onSuccess { url ->
+                onComplete(true, url)
+            }.onFailure { e ->
+                val msg = ErrorMessageParser.parse(e, "Error al subir imagen del producto")
+                _operationError.value = msg
+                onComplete(false, msg)
+            }
+        }
+    }
+
+    fun removeProductImage(productoId: Long, onComplete: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = repository.removeProductImage(productoId)
+            result.onSuccess {
+                onComplete(true, null)
+            }.onFailure { e ->
+                val msg = ErrorMessageParser.parse(e, "Error al eliminar imagen del producto")
+                _operationError.value = msg
+                onComplete(false, msg)
             }
         }
     }
@@ -205,7 +239,7 @@ class InventoryViewModel(
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
-                _operationError.value = e.localizedMessage ?: "Error al registrar el lote"
+                _operationError.value = ErrorMessageParser.parse(e, "Error al registrar el lote")
             }
         }
     }
@@ -217,7 +251,7 @@ class InventoryViewModel(
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
-                _operationError.value = e.localizedMessage ?: "Error al actualizar el producto"
+                _operationError.value = ErrorMessageParser.parse(e, "Error al actualizar el producto")
             }
         }
     }
@@ -233,7 +267,7 @@ class InventoryViewModel(
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
-                _operationError.value = e.localizedMessage ?: "Error al eliminar el producto"
+                _operationError.value = ErrorMessageParser.parse(e, "Error al eliminar el producto")
             }
         }
     }
@@ -245,7 +279,7 @@ class InventoryViewModel(
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
-                _operationError.value = e.localizedMessage ?: "Error al actualizar el lote"
+                _operationError.value = ErrorMessageParser.parse(e, "Error al actualizar el lote")
             }
         }
     }
@@ -261,7 +295,7 @@ class InventoryViewModel(
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
-                _operationError.value = e.localizedMessage ?: "Error al eliminar el lote"
+                _operationError.value = ErrorMessageParser.parse(e, "Error al eliminar el lote")
             }
         }
     }

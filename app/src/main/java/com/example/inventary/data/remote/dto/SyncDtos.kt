@@ -43,10 +43,9 @@ data class VentaDto(
     val monto_recibido: Double? = null,
     val cambio: Double? = null,
     val notas: String? = null,
-    val nota: String? = null,
     val descuento: Double = 0.0
 ) {
-    val resolvedNotas: String? get() = notas ?: nota
+    val resolvedNotas: String? get() = notas
 }
 
 @Serializable
@@ -130,7 +129,6 @@ data class PerfilUsuarioDto(
     val nombre_completo: String = "",
     val nombre_usuario: String? = null,
     val correo: String? = null,
-    val foto_url: String? = null,
     val avatar_url: String? = null,
     val portada_url: String? = null,
     val descripcion: String? = null,
@@ -138,7 +136,7 @@ data class PerfilUsuarioDto(
     val eliminacion_solicitada_en: String? = null,
     val eliminacion_programada_para: String? = null
 ) {
-    val resolvedFotoUrl: String? get() = foto_url ?: avatar_url
+    val resolvedFotoUrl: String? get() = avatar_url
     val resolvedNombre: String get() = nombre_usuario ?: nombre_completo
 }
 

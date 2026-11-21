@@ -7,6 +7,7 @@ import com.example.inventary.data.SessionManager
 import com.example.inventary.data.dao.NegocioConRol
 import com.example.inventary.data.repository.BusinessRepository
 import com.example.inventary.data.repository.MiembroDetalleRemote
+import com.example.inventary.ui.util.ErrorMessageParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -91,7 +92,7 @@ class BusinessViewModel(
                 _actionState.value = BusinessActionState.Success("Negocio '${negocio.nombre}' creado exitosamente.")
                 onSuccess()
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al crear el negocio.")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al crear el negocio."))
             }
         }
     }
@@ -109,13 +110,7 @@ class BusinessViewModel(
                 _actionState.value = BusinessActionState.Success("Te has unido a '${negocio.nombre}'.")
                 onSuccess()
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(
-                    if (e.message?.contains("inválido", ignoreCase = true) == true) {
-                        "Código de invitación inválido o negocio inactivo."
-                    } else {
-                        e.localizedMessage ?: "Error al unirse al negocio."
-                    }
-                )
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al unirse al negocio."))
             }
         }
     }
@@ -142,7 +137,7 @@ class BusinessViewModel(
                 _actionState.value = BusinessActionState.Success("Nuevo código generado: $nuevoCodigo")
                 onSuccess(nuevoCodigo)
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al regenerar código.")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al regenerar código."))
             }
         }
     }
@@ -155,7 +150,7 @@ class BusinessViewModel(
             result.onSuccess { lista ->
                 _miembros.value = lista
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al cargar miembros.")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al cargar miembros."))
             }
             _isLoadingMiembros.value = false
         }
@@ -172,7 +167,7 @@ class BusinessViewModel(
                 refreshBusinesses()
                 onSuccess()
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al actualizar negocio.")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al actualizar negocio."))
             }
         }
     }
@@ -186,7 +181,7 @@ class BusinessViewModel(
                 _actionState.value = BusinessActionState.Idle
                 onComplete(url)
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error("Error al subir logo: ${e.localizedMessage}")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al subir logo."))
                 onComplete(null)
             }
         }
@@ -203,7 +198,7 @@ class BusinessViewModel(
                 refreshBusinesses()
                 onSuccess()
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al eliminar el negocio.")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al eliminar el negocio."))
             }
         }
     }
@@ -218,7 +213,7 @@ class BusinessViewModel(
                 cargarMiembros()
                 onSuccess()
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al cambiar rol.")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al cambiar rol."))
             }
         }
     }
@@ -234,7 +229,7 @@ class BusinessViewModel(
                 cargarMiembros()
                 onSuccess()
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al transferir propiedad.")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al transferir propiedad."))
             }
         }
     }
@@ -248,7 +243,7 @@ class BusinessViewModel(
                 cargarMiembros()
                 onSuccess()
             }.onFailure { e ->
-                _actionState.value = BusinessActionState.Error(e.localizedMessage ?: "Error al eliminar miembro.")
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al eliminar miembro."))
             }
         }
     }

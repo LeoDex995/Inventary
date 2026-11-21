@@ -17,6 +17,7 @@ import com.example.inventary.data.entity.Usuario
 import com.example.inventary.data.remote.SupabaseModule
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
@@ -54,7 +55,8 @@ class InventoryRepository(
         codigoBarras: String,
         nombre: String,
         categoria: String,
-        precioVenta: Double = 0.0
+        precioVenta: Double = 0.0,
+        imageBytes: ByteArray? = null
     ): Result<Long> {
         return runCatching {
             val negocioId = sessionManager.activeNegocioId.first()
@@ -78,6 +80,7 @@ class InventoryRepository(
                 categoria = categoria.trim(),
                 precio_venta = precioVenta,
                 ruta_imagen = null,
+                imagen_url = null,
                 activo = true,
                 updated_at = now,
                 sync_status = "PENDING_SYNC"
@@ -85,8 +88,65 @@ class InventoryRepository(
             val generatedId = productoDao.insertProducto(producto)
             val inserted = producto.copy(id_producto = generatedId)
             runCatching { syncRepository.pushProducto(inserted) }
+
+            if (imageBytes != null) {
+                runCatching {
+                    uploadProductImage(generatedId, imageBytes)
+                }
+            }
+
             generatedId
         }
+    }
+
+    suspend fun uploadProductImage(productoId: Long, imageBytes: ByteArray): Result<String> = runCatching {
+        val existing = productoDao.getProductoById(productoId)
+            ?: throw IllegalArgumentException("Producto no encontrado")
+        val negocioUid = sessionManager.activeNegocioUid.first()
+            ?: throw IllegalStateException("No hay un negocio activo seleccionado")
+        val productoUid = existing.supabase_id.ifBlank {
+            throw IllegalStateException("El producto no cuenta con identificador único")
+        }
+
+        val path = "$negocioUid/$productoUid.webp"
+        supabase.storage["product-images"].upload(path, imageBytes) {
+            upsert = true
+        }
+
+        val publicUrl = supabase.storage["product-images"].publicUrl(path) + "?t=${System.currentTimeMillis()}"
+
+        val updated = existing.copy(
+            imagen_url = publicUrl,
+            ruta_imagen = path,
+            updated_at = System.currentTimeMillis(),
+            sync_status = "PENDING_SYNC"
+        )
+        productoDao.updateProducto(updated)
+        runCatching { syncRepository.pushProducto(updated) }
+        publicUrl
+    }
+
+    suspend fun removeProductImage(productoId: Long): Result<Unit> = runCatching {
+        val existing = productoDao.getProductoById(productoId)
+            ?: throw IllegalArgumentException("Producto no encontrado")
+        val negocioUid = sessionManager.activeNegocioUid.first()
+        val productoUid = existing.supabase_id
+
+        if (!negocioUid.isNullOrBlank() && productoUid.isNotBlank()) {
+            val path = "$negocioUid/$productoUid.webp"
+            runCatching {
+                supabase.storage["product-images"].delete(path)
+            }
+        }
+
+        val updated = existing.copy(
+            imagen_url = null,
+            ruta_imagen = null,
+            updated_at = System.currentTimeMillis(),
+            sync_status = "PENDING_SYNC"
+        )
+        productoDao.updateProducto(updated)
+        runCatching { syncRepository.pushProducto(updated) }
     }
 
     suspend fun updateProducto(

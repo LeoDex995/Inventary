@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.inventary.data.repository.AuthRepository
+import com.example.inventary.ui.util.ErrorMessageParser
 import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.exceptions.HttpRequestException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -78,7 +79,7 @@ class AuthViewModel(
                 "La contraseña debe tener al menos 6 caracteres."
             msg.contains("invalid email", ignoreCase = true) ->
                 "El formato del correo electrónico no es válido."
-            else -> e.localizedMessage ?: "Ocurrió un error inesperado al autenticar."
+            else -> ErrorMessageParser.parse(e, "Ocurrió un error inesperado al autenticar.")
         }
     }
 
@@ -130,7 +131,7 @@ class AuthViewModel(
             result.onSuccess {
                 onResult(true, null)
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al actualizar el nombre")
+                onResult(false, ErrorMessageParser.parse(e, "Error al actualizar el nombre"))
             }
         }
     }
@@ -141,7 +142,7 @@ class AuthViewModel(
             result.onSuccess {
                 onResult(true, null)
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al subir foto de perfil")
+                onResult(false, ErrorMessageParser.parse(e, "Error al subir foto de perfil"))
             }
         }
     }
@@ -152,7 +153,7 @@ class AuthViewModel(
             result.onSuccess {
                 onResult(true, null)
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al subir portada")
+                onResult(false, ErrorMessageParser.parse(e, "Error al subir portada"))
             }
         }
     }
@@ -163,7 +164,7 @@ class AuthViewModel(
             result.onSuccess {
                 onResult(true, null)
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al subir la imagen")
+                onResult(false, ErrorMessageParser.parse(e, "Error al subir la imagen"))
             }
         }
     }
@@ -174,7 +175,7 @@ class AuthViewModel(
             result.onSuccess {
                 onResult(true, null)
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al subir portada")
+                onResult(false, ErrorMessageParser.parse(e, "Error al subir portada"))
             }
         }
     }
@@ -185,7 +186,7 @@ class AuthViewModel(
             result.onSuccess {
                 onResult(true, null)
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al actualizar descripción")
+                onResult(false, ErrorMessageParser.parse(e, "Error al actualizar descripción"))
             }
         }
     }
@@ -196,7 +197,7 @@ class AuthViewModel(
             result.onSuccess {
                 onResult(true, null)
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al solicitar eliminación")
+                onResult(false, ErrorMessageParser.parse(e, "Error al solicitar eliminación"))
             }
         }
     }
@@ -207,7 +208,7 @@ class AuthViewModel(
             result.onSuccess {
                 onResult(true, null)
             }.onFailure { e ->
-                onResult(false, e.localizedMessage ?: "Error al cancelar eliminación")
+                onResult(false, ErrorMessageParser.parse(e, "Error al cancelar eliminación"))
             }
         }
     }
