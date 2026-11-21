@@ -133,7 +133,7 @@ class BusinessViewModel(
 
     fun regenerarCodigoInvitacion(onSuccess: (String) -> Unit) {
         viewModelScope.launch {
-            val id = activeNegocioId.value ?: return@launch
+            val id = sessionManager.activeNegocioId.first() ?: return@launch
             val uid = sessionManager.activeNegocioUid.first() ?: return@launch
 
             _actionState.value = BusinessActionState.Loading
@@ -163,7 +163,7 @@ class BusinessViewModel(
 
     fun actualizarNegocio(nuevoNombre: String, nuevoLogoUrl: String? = null, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            val id = activeNegocioId.value ?: return@launch
+            val id = sessionManager.activeNegocioId.first() ?: return@launch
             val uid = sessionManager.activeNegocioUid.first() ?: return@launch
             _actionState.value = BusinessActionState.Loading
             val result = repository.actualizarNegocio(id, uid, nuevoNombre, nuevoLogoUrl)
@@ -194,7 +194,7 @@ class BusinessViewModel(
 
     fun eliminarNegocio(onSuccess: () -> Unit) {
         viewModelScope.launch {
-            val id = activeNegocioId.value ?: return@launch
+            val id = sessionManager.activeNegocioId.first() ?: return@launch
             val uid = sessionManager.activeNegocioUid.first() ?: return@launch
             _actionState.value = BusinessActionState.Loading
             val result = repository.eliminarNegocioLogico(id, uid)
@@ -225,7 +225,7 @@ class BusinessViewModel(
 
     fun transferirPropiedad(miembro: MiembroDetalleRemote, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            val id = activeNegocioId.value ?: return@launch
+            val id = sessionManager.activeNegocioId.first() ?: return@launch
             val uid = sessionManager.activeNegocioUid.first() ?: return@launch
             _actionState.value = BusinessActionState.Loading
             val result = repository.transferirPropiedad(id, uid, miembro.usuario_id)

@@ -101,9 +101,11 @@ class BusinessRepository(
                 }
             }.decodeList<MiembroNegocioRemote>()
 
+            val activeRemoteNegocioIds = mutableSetOf<String>()
             for (m in remoteMemberships) {
                 val n = m.negocio ?: continue
                 if (!n.activo) continue
+                activeRemoteNegocioIds.add(n.id)
 
                 val existing = negocioDao.getNegocioBySupabaseId(n.id)
                 val negocioId = existing?.id_negocio ?: negocioDao.insertNegocio(
@@ -117,6 +119,19 @@ class BusinessRepository(
                     )
                 )
 
+                if (existing != null) {
+                    negocioDao.updateNegocio(
+                        existing.copy(
+                            nombre = n.nombre,
+                            codigo_invitacion = n.codigo_invitacion,
+                            propietario_supabase_id = n.propietario_id,
+                            logo_url = n.logo_url,
+                            activo = true,
+                            eliminado_en = null
+                        )
+                    )
+                }
+
                 negocioDao.insertMiembro(
                     MiembroNegocio(
                         supabase_id = m.id,
@@ -126,6 +141,14 @@ class BusinessRepository(
                         activo = m.activo
                     )
                 )
+            }
+
+            // Desactivar en Room cualquier negocio local del usuario que no figure en las membresías activas devueltas
+            val localBusinesses = negocioDao.getNegociosActivosPorUsuarioDirecto(userId)
+            for (loc in localBusinesses) {
+                if (loc.supabase_id.isNotBlank() && !activeRemoteNegocioIds.contains(loc.supabase_id)) {
+                    negocioDao.marcarNegocioEliminado(loc.id_negocio)
+                }
             }
         }
     }

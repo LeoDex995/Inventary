@@ -43,9 +43,18 @@ interface NegocioDao {
                n.propietario_supabase_id, n.logo_url, m.rol
         FROM negocios n
         INNER JOIN miembros_negocio m ON n.id_negocio = m.id_negocio
-        WHERE m.id_usuario = :idUsuario AND m.activo = 1 AND n.activo = 1 AND n.eliminado = 0
+        WHERE m.id_usuario = :idUsuario AND m.activo = 1 AND n.activo = 1
     """)
     fun getNegociosPorUsuario(idUsuario: Long): Flow<List<NegocioConRol>>
+
+    @Query("""
+        SELECT n.id_negocio, n.supabase_id, n.nombre, n.codigo_invitacion,
+               n.propietario_supabase_id, n.logo_url, m.rol
+        FROM negocios n
+        INNER JOIN miembros_negocio m ON n.id_negocio = m.id_negocio
+        WHERE m.id_usuario = :idUsuario AND m.activo = 1 AND n.activo = 1
+    """)
+    suspend fun getNegociosActivosPorUsuarioDirecto(idUsuario: Long): List<NegocioConRol>
 
     @Query("""
         SELECT m.rol FROM miembros_negocio m
@@ -54,7 +63,7 @@ interface NegocioDao {
     """)
     suspend fun getRolDeUsuario(idNegocio: Long, idUsuario: Long): String?
 
-    @Query("UPDATE negocios SET eliminado = 1, eliminado_en = :timestamp WHERE id_negocio = :idNegocio")
+    @Query("UPDATE negocios SET activo = 0, eliminado_en = :timestamp WHERE id_negocio = :idNegocio")
     suspend fun marcarNegocioEliminado(idNegocio: Long, timestamp: Long = System.currentTimeMillis()): Int
 
     @Query("UPDATE negocios SET nombre = :nombre, logo_url = :logoUrl WHERE id_negocio = :idNegocio")

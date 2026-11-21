@@ -73,13 +73,12 @@ fun ProfileScreen(
     val cropAvatarLauncher = rememberLauncherForActivityResult(CropImageContract()) { result ->
         if (result.isSuccessful) {
             val uriContent = result.uriContent
-            val user = currentUser
-            if (uriContent != null && user != null) {
+            if (uriContent != null) {
                 isUploadingAvatar = true
                 scope.launch {
                     try {
                         val bytes = ImageUploadHelper.compressToWebp(context, uriContent, maxWidth = 512, maxHeight = 512)
-                        authViewModel.uploadAvatar(user.id_usuario, bytes) { success, error ->
+                        authViewModel.uploadCurrentUserAvatar(bytes) { success, error ->
                             isUploadingAvatar = false
                             ImageUploadHelper.clearCropCache(context)
                             scope.launch {
@@ -132,13 +131,12 @@ fun ProfileScreen(
     val cropCoverLauncher = rememberLauncherForActivityResult(CropImageContract()) { result ->
         if (result.isSuccessful) {
             val uriContent = result.uriContent
-            val user = currentUser
-            if (uriContent != null && user != null) {
+            if (uriContent != null) {
                 isUploadingCover = true
                 scope.launch {
                     try {
                         val bytes = ImageUploadHelper.compressToWebp(context, uriContent, maxWidth = 1280, maxHeight = 720)
-                        authViewModel.uploadCover(user.id_usuario, bytes) { success, error ->
+                        authViewModel.uploadCurrentUserCover(bytes) { success, error ->
                             isUploadingCover = false
                             ImageUploadHelper.clearCropCache(context)
                             scope.launch {

@@ -9,6 +9,7 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -136,6 +137,18 @@ class AuthRepository(
                 }
             }
         }
+    }
+
+    suspend fun uploadCurrentUserAvatar(imageBytes: ByteArray): Result<String> {
+        val currentUserId = sessionManager.loggedInUserId.first()
+            ?: throw IllegalStateException("No hay sesión de usuario activa")
+        return uploadAvatar(currentUserId, imageBytes)
+    }
+
+    suspend fun uploadCurrentUserCover(imageBytes: ByteArray): Result<String> {
+        val currentUserId = sessionManager.loggedInUserId.first()
+            ?: throw IllegalStateException("No hay sesión de usuario activa")
+        return uploadCover(currentUserId, imageBytes)
     }
 
     suspend fun uploadAvatar(userId: Long, imageBytes: ByteArray): Result<String> = runCatching {

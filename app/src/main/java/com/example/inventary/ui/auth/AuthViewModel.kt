@@ -135,6 +135,28 @@ class AuthViewModel(
         }
     }
 
+    fun uploadCurrentUserAvatar(imageBytes: ByteArray, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.uploadCurrentUserAvatar(imageBytes)
+            result.onSuccess {
+                onResult(true, null)
+            }.onFailure { e ->
+                onResult(false, e.localizedMessage ?: "Error al subir foto de perfil")
+            }
+        }
+    }
+
+    fun uploadCurrentUserCover(imageBytes: ByteArray, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.uploadCurrentUserCover(imageBytes)
+            result.onSuccess {
+                onResult(true, null)
+            }.onFailure { e ->
+                onResult(false, e.localizedMessage ?: "Error al subir portada")
+            }
+        }
+    }
+
     fun uploadAvatar(userId: Long, imageBytes: ByteArray, onResult: (Boolean, String?) -> Unit) {
         viewModelScope.launch {
             val result = authRepository.uploadAvatar(userId, imageBytes)

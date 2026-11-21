@@ -38,6 +38,9 @@ object ImageUploadHelper {
             if (tempDir.exists()) {
                 tempDir.listFiles()?.forEach { it.delete() }
             }
+            context.cacheDir.listFiles()?.filter {
+                it.name.startsWith("cropped") || it.name.startsWith("crop_")
+            }?.forEach { it.delete() }
         }
     }
 
@@ -47,7 +50,6 @@ object ImageUploadHelper {
         aspectRatioY: Int = 1,
         title: String = "Recortar imagen"
     ): CropImageOptions {
-        val outputUri = createPrivateCacheUri(context)
         return CropImageOptions().apply {
             this.cropShape = CropImageView.CropShape.RECTANGLE
             this.guidelines = CropImageView.Guidelines.ON
@@ -60,7 +62,6 @@ object ImageUploadHelper {
             this.toolbarTitleColor = Color.WHITE
             this.toolbarBackButtonColor = Color.WHITE
             this.activityMenuIconColor = Color.WHITE
-            this.customOutputUri = outputUri
         }
     }
 

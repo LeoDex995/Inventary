@@ -119,8 +119,15 @@ class SyncRepository(
             if (remoteNegocio != null) {
                 val local = negocioDao.getNegocioBySupabaseId(negocioUid)
                 if (local != null) {
-                    if (remoteNegocio.eliminado) {
-                        negocioDao.updateNegocio(local.copy(eliminado = true, eliminado_en = remoteNegocio.eliminado_en ?: System.currentTimeMillis()))
+                    val eliminadoEnMs = remoteNegocio.eliminado_en?.let { isoStr ->
+                        try {
+                            java.time.Instant.parse(isoStr).toEpochMilli()
+                        } catch (_: Exception) {
+                            System.currentTimeMillis()
+                        }
+                    }
+                    if (!remoteNegocio.activo) {
+                        negocioDao.updateNegocio(local.copy(activo = false, eliminado_en = eliminadoEnMs ?: System.currentTimeMillis()))
                         sessionManager.clearActiveNegocio()
                         return@runCatching
                     }
@@ -129,8 +136,8 @@ class SyncRepository(
                             nombre = remoteNegocio.nombre,
                             moneda_codigo = remoteNegocio.moneda_codigo,
                             logo_url = remoteNegocio.logo_url,
-                            eliminado = remoteNegocio.eliminado,
-                            eliminado_en = remoteNegocio.eliminado_en
+                            activo = remoteNegocio.activo,
+                            eliminado_en = eliminadoEnMs
                         )
                     )
                     sessionManager.updateActiveNegocioMoneda(remoteNegocio.moneda_codigo)

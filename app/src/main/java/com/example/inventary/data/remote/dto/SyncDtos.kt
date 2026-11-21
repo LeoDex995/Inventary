@@ -121,8 +121,7 @@ data class NegocioSyncDto(
     val logo_url: String? = null,
     val moneda_codigo: String = "PEN",
     val activo: Boolean = true,
-    val eliminado: Boolean = false,
-    val eliminado_en: Long? = null
+    val eliminado_en: String? = null
 )
 
 @Serializable

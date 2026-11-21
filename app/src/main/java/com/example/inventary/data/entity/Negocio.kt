@@ -21,7 +21,6 @@ data class Negocio(
     val logo_url: String? = null,
     val moneda_codigo: String = "PEN",
     val activo: Boolean = true,
-    val eliminado: Boolean = false,
     val eliminado_en: Long? = null,
     val updated_at: Long = System.currentTimeMillis()
 )
