@@ -87,6 +87,28 @@ class AuthViewModel(
         }
     }
 
+    fun updateNombreUsuario(userId: Long, nuevoNombre: String, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.updateNombreUsuario(userId, nuevoNombre)
+            result.onSuccess {
+                onResult(true, null)
+            }.onFailure { e ->
+                onResult(false, e.localizedMessage ?: "Error al actualizar el nombre")
+            }
+        }
+    }
+
+    fun uploadAvatar(userId: Long, imageBytes: ByteArray, onResult: (Boolean, String?) -> Unit) {
+        viewModelScope.launch {
+            val result = authRepository.uploadAvatar(userId, imageBytes)
+            result.onSuccess {
+                onResult(true, null)
+            }.onFailure { e ->
+                onResult(false, e.localizedMessage ?: "Error al subir la imagen")
+            }
+        }
+    }
+
     fun resetState() {
         _authState.value = AuthState.Idle
     }

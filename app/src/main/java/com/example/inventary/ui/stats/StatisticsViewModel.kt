@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.inventary.data.SessionManager
+import com.example.inventary.data.dao.DetalleVentaConProducto
 import com.example.inventary.data.dao.ReporteProductoSalida
 import com.example.inventary.data.dao.VentaDao
 import com.example.inventary.data.entity.Venta
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -56,6 +58,20 @@ class StatisticsViewModel(
 
     private val _dateFilter = MutableStateFlow(calculateRangeForPeriod(ReportPeriod.DAY))
     val dateFilter: StateFlow<DateRangeFilter> = _dateFilter
+
+    private val _selectedTicketDetails = MutableStateFlow<Pair<Venta, List<DetalleVentaConProducto>>?>(null)
+    val selectedTicketDetails: StateFlow<Pair<Venta, List<DetalleVentaConProducto>>?> = _selectedTicketDetails
+
+    fun loadTicketDetails(venta: Venta) {
+        viewModelScope.launch {
+            val detalles = ventaDao.getDetallesPorVenta(venta.id_venta)
+            _selectedTicketDetails.value = Pair(venta, detalles)
+        }
+    }
+
+    fun dismissTicketDetails() {
+        _selectedTicketDetails.value = null
+    }
 
     val uiState: StateFlow<SalesReportUiState> = combine(
         sessionManager.activeNegocioId.filterNotNull(),

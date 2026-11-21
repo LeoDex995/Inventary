@@ -6,6 +6,8 @@ import com.example.inventary.data.entity.Usuario
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -99,6 +101,49 @@ class AuthRepository(
             val cleanEmail = correo.trim().lowercase()
             supabase.auth.resetPasswordForEmail(cleanEmail)
         }
+    }
+
+    suspend fun updateNombreUsuario(userId: Long, nuevoNombre: String): Result<Unit> = runCatching {
+        val user = usuarioDao.getUsuarioById(userId)
+            ?: throw IllegalStateException("Usuario no encontrado")
+        val cleanName = nuevoNombre.trim()
+        if (cleanName.isBlank()) throw IllegalArgumentException("El nombre no puede estar vacío")
+
+        usuarioDao.updateUsuario(user.copy(nombre_usuario = cleanName, updated_at = System.currentTimeMillis()))
+
+        // Actualizar en Supabase si tiene sesión remota
+        val uid = user.supabase_uid ?: supabase.auth.currentUserOrNull()?.id
+        if (uid != null) {
+            runCatching {
+                supabase.postgrest["perfiles_usuario"].update(mapOf("nombre_usuario" to cleanName)) {
+                    filter { eq("id", uid) }
+                }
+            }
+        }
+    }
+
+    suspend fun uploadAvatar(userId: Long, imageBytes: ByteArray): Result<String> = runCatching {
+        val user = usuarioDao.getUsuarioById(userId)
+            ?: throw IllegalStateException("Usuario no encontrado")
+        val uid = user.supabase_uid ?: supabase.auth.currentUserOrNull()?.id
+            ?: throw IllegalStateException("Usuario no autenticado en la nube")
+
+        val path = "$uid/avatar.webp"
+        supabase.storage["avatars"].upload(path, imageBytes) {
+            upsert = true
+        }
+
+        val publicUrl = supabase.storage["avatars"].publicUrl(path) + "?v=${System.currentTimeMillis()}"
+
+        usuarioDao.updateUsuario(user.copy(avatar_url = publicUrl, updated_at = System.currentTimeMillis()))
+
+        runCatching {
+            supabase.postgrest["perfiles_usuario"].update(mapOf("foto_url" to publicUrl)) {
+                filter { eq("id", uid) }
+            }
+        }
+
+        publicUrl
     }
 
     /**

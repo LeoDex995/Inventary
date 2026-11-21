@@ -11,13 +11,16 @@ import com.example.inventary.data.dao.UsuarioDao
 import com.example.inventary.data.dao.VentaDao
 import com.example.inventary.data.entity.DetalleVenta
 import com.example.inventary.data.entity.Lote
+import com.example.inventary.data.entity.Moneda
 import com.example.inventary.data.entity.Movimiento
 import com.example.inventary.data.entity.Producto
 import com.example.inventary.data.entity.TipoMovimiento
 import com.example.inventary.data.entity.Venta
 import com.example.inventary.data.remote.dto.DetalleVentaDto
 import com.example.inventary.data.remote.dto.LoteDto
+import com.example.inventary.data.remote.dto.MonedaDto
 import com.example.inventary.data.remote.dto.MovimientoDto
+import com.example.inventary.data.remote.dto.NegocioSyncDto
 import com.example.inventary.data.remote.dto.PosPresencePayload
 import com.example.inventary.data.remote.dto.ProductoDto
 import com.example.inventary.data.remote.dto.VentaDto
@@ -85,6 +88,44 @@ class SyncRepository(
             ?: throw IllegalStateException("Negocio local no encontrado para UID: $negocioUid")
         val localNegocioId = localNegocio.id_negocio
         val activeUserId = sessionManager.loggedInUserId.first() ?: 1L
+
+        // 0. Sincronizar Catálogo de Monedas y Configuración del Negocio
+        runCatching {
+            val remoteMonedas = supabase.postgrest["monedas"].select().decodeList<MonedaDto>()
+            if (remoteMonedas.isNotEmpty()) {
+                val entities = remoteMonedas.map { m ->
+                    Moneda(
+                        codigo_iso = m.codigo_iso,
+                        nombre = m.nombre,
+                        simbolo = m.simbolo,
+                        pais_principal = m.pais_principal,
+                        paises_busqueda = m.paises_busqueda,
+                        decimales = m.decimales,
+                        activo = m.activo
+                    )
+                }
+                database.monedaDao().insertOrUpdate(entities)
+            }
+        }
+
+        runCatching {
+            val remoteNegocio = supabase.postgrest["negocios"].select {
+                filter { eq("id", negocioUid) }
+            }.decodeSingleOrNull<NegocioSyncDto>()
+            if (remoteNegocio != null) {
+                val local = negocioDao.getNegocioBySupabaseId(negocioUid)
+                if (local != null) {
+                    negocioDao.updateNegocio(
+                        local.copy(
+                            nombre = remoteNegocio.nombre,
+                            moneda_codigo = remoteNegocio.moneda_codigo,
+                            logo_url = remoteNegocio.logo_url
+                        )
+                    )
+                    sessionManager.updateActiveNegocioMoneda(remoteNegocio.moneda_codigo)
+                }
+            }
+        }
 
         // 1. Sincronizar Productos
         val remoteProductos = supabase.postgrest["productos"].select {
@@ -194,6 +235,7 @@ class SyncRepository(
                     if (existing.sync_status != "PENDING_SYNC") {
                         ventaDao.updateVenta(
                             existing.copy(
+                                numero_venta = dto.numero_venta ?: existing.numero_venta,
                                 total_venta = dto.total_venta,
                                 costo_total = dto.costo_total,
                                 metodo_pago = dto.metodo_pago,
@@ -206,11 +248,13 @@ class SyncRepository(
                         )
                     }
                 } else {
+                    val assignedNumero = dto.numero_venta ?: ventaDao.getNextNumeroVenta(localNegocioId)
                     ventaDao.insertVenta(
                         Venta(
                             supabase_id = dto.id,
                             id_negocio = localNegocioId,
                             id_usuario = userId,
+                            numero_venta = assignedNumero,
                             fecha_venta = dto.fecha_venta,
                             total_venta = dto.total_venta,
                             costo_total = dto.costo_total,
@@ -438,6 +482,7 @@ class SyncRepository(
             id = venta.supabase_id,
             negocio_id = negocio.supabase_id,
             usuario_id = userUid,
+            numero_venta = venta.numero_venta,
             fecha_venta = venta.fecha_venta,
             total_venta = venta.total_venta,
             costo_total = venta.costo_total,
@@ -556,6 +601,17 @@ class SyncRepository(
                     })
                 }
                 channel.track(json)
+            }
+        }
+    }
+
+    suspend fun updateNegocioMoneda(negocioId: Long, monedaCodigo: String): Result<Unit> = runCatching {
+        val negocio = negocioDao.getNegocioById(negocioId) ?: return@runCatching
+        negocioDao.updateNegocio(negocio.copy(moneda_codigo = monedaCodigo))
+        sessionManager.updateActiveNegocioMoneda(monedaCodigo)
+        if (negocio.supabase_id.isNotBlank() && !negocio.supabase_id.startsWith("local-")) {
+            supabase.postgrest["negocios"].update(mapOf("moneda_codigo" to monedaCodigo)) {
+                filter { eq("id", negocio.supabase_id) }
             }
         }
     }

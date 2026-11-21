@@ -15,6 +15,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.ui.util.LocalCurrency
+import com.example.inventary.ui.util.formatMoney
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -48,7 +50,7 @@ fun EditLoteScreen(
         initialSelectedDateMillis = loteConProducto?.lote?.fecha_vencimiento ?: System.currentTimeMillis()
     )
 
-    val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
+    val currency = LocalCurrency.current
     val dateFormat = remember {
         SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
             timeZone = TimeZone.getTimeZone("UTC")
@@ -179,7 +181,7 @@ fun EditLoteScreen(
                 OutlinedTextField(
                     value = costoUnitario,
                     onValueChange = { costoUnitario = it },
-                    label = { Text("Costo Unit. ($) *") },
+                    label = { Text("Costo Unit. (${currency.simbolo}) *") },
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -271,7 +273,7 @@ fun EditLoteScreen(
                         )
                     }
                     Text(
-                        text = currencyFormat.format(totalInversion),
+                        text = formatMoney(totalInversion, currency),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary

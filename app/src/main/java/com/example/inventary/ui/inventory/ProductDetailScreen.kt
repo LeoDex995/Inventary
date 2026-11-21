@@ -21,6 +21,8 @@ import com.example.inventary.ui.theme.StockGood
 import com.example.inventary.ui.theme.StockGoodBg
 import com.example.inventary.ui.theme.StockLow
 import com.example.inventary.ui.theme.StockLowBg
+import com.example.inventary.ui.util.LocalCurrency
+import com.example.inventary.ui.util.formatMoney
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -231,9 +233,9 @@ fun ProductDetailScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        val currencyFmt = NumberFormat.getCurrencyInstance(Locale.getDefault())
+                                        val currency = LocalCurrency.current
                                         Text(
-                                            text = currencyFmt.format(productoConStock.producto.precio_venta),
+                                            text = formatMoney(productoConStock.producto.precio_venta, currency),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.primary

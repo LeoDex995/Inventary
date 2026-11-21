@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.inventary.ui.theme.*
+import com.example.inventary.ui.util.LocalCurrency
+import com.example.inventary.ui.util.formatMoney
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -42,7 +44,7 @@ fun LotesScreen(
     val activeFilter by viewModel.loteFilter.collectAsStateWithLifecycle()
     val baseList by viewModel.baseLotesConProducto.collectAsStateWithLifecycle()
 
-    val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
+    val currency = LocalCurrency.current
     val dateFormat = remember {
         SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
             timeZone = java.util.TimeZone.getTimeZone("UTC")
@@ -302,7 +304,7 @@ fun LotesScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "Costo: ${currencyFormat.format(item.lote.costo_unitario)}/u",
+                                    text = "Costo: ${formatMoney(item.lote.costo_unitario, currency)}/u",
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold
                                 )

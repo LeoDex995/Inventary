@@ -25,7 +25,8 @@ import androidx.room.PrimaryKey
         Index(value = ["id_negocio"]),
         Index(value = ["id_usuario"]),
         Index(value = ["fecha_venta"]),
-        Index(value = ["supabase_id"], unique = true)
+        Index(value = ["supabase_id"], unique = true),
+        Index(value = ["id_negocio", "numero_venta"], unique = true)
     ]
 )
 data class Venta(
@@ -34,6 +35,7 @@ data class Venta(
     val supabase_id: String = "",
     val id_negocio: Long,
     val id_usuario: Long, // Quién realizó la venta (auditoría / cajero)
+    val numero_venta: Int = 1,
     val fecha_venta: Long, // timestamp en ms
     val total_venta: Double,
     val costo_total: Double,

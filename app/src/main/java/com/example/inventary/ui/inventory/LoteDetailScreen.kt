@@ -17,6 +17,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.inventary.ui.theme.StockEmpty
 import com.example.inventary.ui.theme.StockGood
+import com.example.inventary.ui.util.LocalCurrency
+import com.example.inventary.ui.util.formatMoney
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -119,7 +121,7 @@ fun LoteDetailScreen(
                     Text("Lote no encontrado o eliminado.")
                 }
             } else {
-                val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
+                val currency = LocalCurrency.current
                 val dateFormatAdq = SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault())
                 val dateFormatVenc = SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
                     timeZone = java.util.TimeZone.getTimeZone("UTC")
@@ -200,12 +202,12 @@ fun LoteDetailScreen(
                             ) {
                                 Column {
                                     Text("Costo Unitario", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(currencyFormat.format(loteConProducto.lote.costo_unitario), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text(formatMoney(loteConProducto.lote.costo_unitario, currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 }
                                 Column(horizontalAlignment = Alignment.End) {
                                     Text("Inversión en Lote", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     val inversion = loteConProducto.lote.cantidad_actual * loteConProducto.lote.costo_unitario
-                                    Text(currencyFormat.format(inversion), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                    Text(formatMoney(inversion, currency), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
 

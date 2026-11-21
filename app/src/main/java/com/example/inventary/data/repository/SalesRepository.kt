@@ -131,6 +131,7 @@ class SalesRepository(
 
                     return@runCatching VentaReceipt(
                         idVenta = localVenta?.id_venta ?: 0L,
+                        numeroVenta = rpcResponse.numero_venta ?: localVenta?.numero_venta ?: 1,
                         fecha = timestamp,
                         items = receiptItems,
                         totalVenta = rpcResponse.total_venta,
@@ -138,7 +139,7 @@ class SalesRepository(
                         metodoPago = metodoPago,
                         montoRecibido = montoRecibido,
                         cambio = rpcResponse.cambio,
-                        notas = notas
+                        notas = notas?.trim()?.ifBlank { null }
                     )
                 } catch (e: Exception) {
                     val msg = e.message ?: ""
@@ -262,17 +263,21 @@ class SalesRepository(
                 (montoRecibido - totalVenta).coerceAtLeast(0.0)
             } else null
 
+            val nextNumeroVenta = ventaDao.getNextNumeroVenta(negocioId)
+            val cleanNotas = notas?.trim()?.ifBlank { null }
+
             val venta = Venta(
                 supabase_id = java.util.UUID.randomUUID().toString(),
                 id_negocio = negocioId,
                 id_usuario = userId,
+                numero_venta = nextNumeroVenta,
                 fecha_venta = timestamp,
                 total_venta = totalVenta,
                 costo_total = costoTotalAcumulado,
                 metodo_pago = metodoPago,
                 monto_recibido = montoRecibido,
                 cambio = cambio,
-                notas = notas,
+                notas = cleanNotas,
                 sync_status = "PENDING_SYNC"
             )
             val generatedVentaId = ventaDao.insertVenta(venta)
@@ -281,11 +286,12 @@ class SalesRepository(
             ventaDao.insertDetalles(finalDetalles)
 
             for (movimiento in movimientosToInsert) {
-                movimientoDao.insertMovimiento(movimiento.copy(motivo = "Venta POS #$generatedVentaId"))
+                movimientoDao.insertMovimiento(movimiento.copy(motivo = "Venta POS #$nextNumeroVenta"))
             }
 
             VentaReceipt(
                 idVenta = generatedVentaId,
+                numeroVenta = nextNumeroVenta,
                 fecha = timestamp,
                 items = receiptItems,
                 totalVenta = totalVenta,
@@ -293,7 +299,7 @@ class SalesRepository(
                 metodoPago = metodoPago,
                 montoRecibido = montoRecibido,
                 cambio = cambio,
-                notas = notas
+                notas = cleanNotas
             )
         }
     }

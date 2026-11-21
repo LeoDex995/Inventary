@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -32,6 +35,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import coil3.compose.AsyncImage
+import com.example.inventary.data.AppThemeMode
 import com.example.inventary.data.InventaryDatabase
 import com.example.inventary.data.SessionManager
 import com.example.inventary.data.remote.SupabaseModule
@@ -49,14 +54,18 @@ import com.example.inventary.ui.business.BusinessOnboardingScreen
 import com.example.inventary.ui.business.BusinessViewModel
 import com.example.inventary.ui.business.BusinessViewModelFactory
 import com.example.inventary.ui.inventory.*
+import com.example.inventary.ui.profile.ProfileScreen
 import com.example.inventary.ui.sales.SalesScreen
 import com.example.inventary.ui.sales.SalesViewModel
 import com.example.inventary.ui.sales.SalesViewModelFactory
 import com.example.inventary.ui.scanner.BarcodeScannerScreen
+import com.example.inventary.ui.settings.SettingsScreen
 import com.example.inventary.ui.stats.StatisticsScreen
 import com.example.inventary.ui.stats.StatisticsViewModel
 import com.example.inventary.ui.stats.StatisticsViewModelFactory
 import com.example.inventary.ui.theme.InventaryTheme
+import com.example.inventary.ui.util.CurrencyInfo
+import com.example.inventary.ui.util.LocalCurrency
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -122,12 +131,26 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            InventaryTheme {
-                val navController = rememberNavController()
-                val loggedInUserId by sessionManager.loggedInUserId.collectAsState(initial = -1L)
-                val activeNegocioId by sessionManager.activeNegocioId.collectAsState(initial = -1L)
-                val activeNegocioUid by sessionManager.activeNegocioUid.collectAsState(initial = null)
-                var initialStartDestination by rememberSaveable { mutableStateOf<String?>(null) }
+            val themeMode by sessionManager.themeMode.collectAsState(initial = AppThemeMode.SYSTEM)
+            val isDark = when (themeMode) {
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
+
+            val activeMonedaCodigo by sessionManager.activeNegocioMoneda.collectAsState(initial = "PEN")
+            val currentMoneda by database.monedaDao().getMonedaByCodigoFlow(activeMonedaCodigo).collectAsState(initial = null)
+            val currencyInfo = remember(currentMoneda) {
+                currentMoneda?.let { CurrencyInfo(it.codigo_iso, it.simbolo, it.decimales) } ?: CurrencyInfo()
+            }
+
+            InventaryTheme(darkTheme = isDark) {
+                CompositionLocalProvider(LocalCurrency provides currencyInfo) {
+                    val navController = rememberNavController()
+                    val loggedInUserId by sessionManager.loggedInUserId.collectAsState(initial = -1L)
+                    val activeNegocioId by sessionManager.activeNegocioId.collectAsState(initial = -1L)
+                    val activeNegocioUid by sessionManager.activeNegocioUid.collectAsState(initial = null)
+                    var initialStartDestination by rememberSaveable { mutableStateOf<String?>(null) }
 
                 val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
                 val scope = rememberCoroutineScope()
@@ -223,30 +246,53 @@ class MainActivity : ComponentActivity() {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .clickable {
+                                                scope.launch { drawerState.close() }
+                                                navController.navigate("profile")
+                                            }
                                             .padding(horizontal = 20.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(48.dp)
+                                                .size(52.dp)
                                                 .clip(CircleShape)
                                                 .background(MaterialTheme.colorScheme.primaryContainer),
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(
-                                                text = (currentUser?.nombre_usuario?.take(1) ?: "U").uppercase(),
-                                                style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                                            )
+                                            val avatarUrl = currentUser?.avatar_url
+                                            if (!avatarUrl.isNullOrBlank()) {
+                                                AsyncImage(
+                                                    model = avatarUrl,
+                                                    contentDescription = "Foto de perfil",
+                                                    modifier = Modifier.fillMaxSize(),
+                                                    contentScale = ContentScale.Crop
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = (currentUser?.nombre_usuario?.take(1) ?: "U").uppercase(),
+                                                    style = MaterialTheme.typography.titleLarge,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                            }
                                         }
                                         Spacer(modifier = Modifier.width(14.dp))
-                                        Column {
-                                            Text(
-                                                text = currentUser?.nombre_usuario ?: "Usuario",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold
-                                            )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Text(
+                                                    text = currentUser?.nombre_usuario ?: "Usuario",
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Icon(
+                                                    Icons.Filled.Edit,
+                                                    contentDescription = "Editar Perfil",
+                                                    modifier = Modifier.size(14.dp),
+                                                    tint = MaterialTheme.colorScheme.primary
+                                                )
+                                            }
                                             Text(
                                                 text = currentUser?.correo ?: "inventary@local",
                                                 style = MaterialTheme.typography.bodySmall,
@@ -414,6 +460,19 @@ class MainActivity : ComponentActivity() {
 
                                     Spacer(modifier = Modifier.weight(1f))
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                                    NavigationDrawerItem(
+                                        icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                                        label = { Text("Configuración") },
+                                        selected = currentRoute == "settings",
+                                        onClick = {
+                                            scope.launch {
+                                                drawerState.close()
+                                                navController.navigate("settings")
+                                            }
+                                        },
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                    )
 
                                     NavigationDrawerItem(
                                         icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
@@ -673,13 +732,42 @@ class MainActivity : ComponentActivity() {
                                                     navController.popBackStack()
                                                 }
                                                 "home" -> {
-                                                    sharedInventoryViewModel.searchQueryProductos.value = code
-                                                    navController.popBackStack()
-                                                    navigateTab("inventory")
+                                                    scope.launch {
+                                                        val currentNegId = sessionManager.activeNegocioId.first() ?: 0L
+                                                        val prod = database.productoDao().getProductoByBarcode(currentNegId, code.trim())
+                                                        if (prod != null) {
+                                                            val added = sharedSalesViewModel.agregarProductoAlCarrito(prod, 1)
+                                                            navController.popBackStack()
+                                                            navigateTab("sales")
+                                                            val msg = if (added) "Producto '${prod.nombre}' añadido al carrito" else "Producto encontrado pero sin stock disponible"
+                                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            navController.popBackStack()
+                                                            navController.navigate("add_product")
+                                                            navController.currentBackStackEntry?.savedStateHandle?.set("scanned_barcode", code.trim())
+                                                            Toast.makeText(context, "Código no registrado. Puedes crear el producto ahora.", Toast.LENGTH_LONG).show()
+                                                        }
+                                                    }
                                                 }
                                                 else -> navController.popBackStack()
                                             }
                                         },
+                                        onNavigateBack = { navController.popBackStack() }
+                                    )
+                                }
+                                composable("profile") {
+                                    val authViewModel: AuthViewModel = viewModel(factory = authFactory)
+                                    ProfileScreen(
+                                        inventoryViewModel = sharedInventoryViewModel,
+                                        authViewModel = authViewModel,
+                                        onNavigateBack = { navController.popBackStack() }
+                                    )
+                                }
+                                composable("settings") {
+                                    SettingsScreen(
+                                        sessionManager = sessionManager,
+                                        syncRepository = syncRepository,
+                                        monedaDao = database.monedaDao(),
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
@@ -697,6 +785,7 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
 }
 
 @Composable

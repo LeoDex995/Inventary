@@ -34,6 +34,7 @@ data class VentaDto(
     val id: String,
     val negocio_id: String,
     val usuario_id: String,
+    val numero_venta: Int? = null,
     val fecha_venta: Long,
     val total_venta: Double,
     val costo_total: Double = 0.0,
@@ -74,9 +75,32 @@ data class MovimientoDto(
 data class VentaRpcResponse(
     val status: String,
     val venta_id: String,
+    val numero_venta: Int? = null,
     val total_venta: Double,
     val costo_total: Double,
     val cambio: Double? = null
+)
+
+@Serializable
+data class MonedaDto(
+    val codigo_iso: String,
+    val nombre: String,
+    val simbolo: String,
+    val pais_principal: String,
+    val paises_busqueda: String = "",
+    val decimales: Int = 2,
+    val activo: Boolean = true
+)
+
+@Serializable
+data class NegocioSyncDto(
+    val id: String,
+    val nombre: String,
+    val codigo_invitacion: String,
+    val propietario_id: String,
+    val logo_url: String? = null,
+    val moneda_codigo: String = "PEN",
+    val activo: Boolean = true
 )
 
 @Serializable

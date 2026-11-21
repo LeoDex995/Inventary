@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.inventary.data.dao.LoteDao
+import com.example.inventary.data.dao.MonedaDao
 import com.example.inventary.data.dao.MovimientoDao
 import com.example.inventary.data.dao.NegocioDao
 import com.example.inventary.data.dao.ProductoDao
@@ -15,6 +16,7 @@ import com.example.inventary.data.dao.VentaDao
 import com.example.inventary.data.entity.DetalleVenta
 import com.example.inventary.data.entity.Lote
 import com.example.inventary.data.entity.MiembroNegocio
+import com.example.inventary.data.entity.Moneda
 import com.example.inventary.data.entity.Movimiento
 import com.example.inventary.data.entity.Negocio
 import com.example.inventary.data.entity.Producto
@@ -341,6 +343,82 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Agregar columna moneda_codigo a negocios
+        db.execSQL("ALTER TABLE negocios ADD COLUMN moneda_codigo TEXT NOT NULL DEFAULT 'PEN'")
+
+        // 2. Crear tabla monedas
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS monedas (
+                codigo_iso TEXT PRIMARY KEY NOT NULL,
+                nombre TEXT NOT NULL,
+                simbolo TEXT NOT NULL,
+                pais_principal TEXT NOT NULL,
+                paises_busqueda TEXT NOT NULL,
+                decimales INTEGER NOT NULL DEFAULT 2,
+                activo INTEGER NOT NULL DEFAULT 1
+            )
+        """.trimIndent())
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_monedas_codigo_iso ON monedas(codigo_iso)")
+
+        // Semillas iniciales para funcionamiento offline inmediato
+        db.execSQL("""
+            INSERT OR IGNORE INTO monedas (codigo_iso, nombre, simbolo, pais_principal, paises_busqueda, decimales, activo) VALUES
+            ('PEN', 'Sol peruano', 'S/', 'Perú', 'Peru PE sol soles', 2, 1),
+            ('USD', 'Dólar estadounidense', '$', 'Estados Unidos', 'EEUU USA US dollar dolar Panama Ecuador El Salvador', 2, 1),
+            ('EUR', 'Euro', '€', 'Unión Europea', 'Europa Espana Spain Alemania Francia Italia Portugal', 2, 1),
+            ('MXN', 'Peso mexicano', '$', 'México', 'Mexico MX peso pesos', 2, 1),
+            ('COP', 'Peso colombiano', '$', 'Colombia', 'CO peso pesos', 0, 1),
+            ('ARS', 'Peso argentino', '$', 'Argentina', 'AR peso pesos', 2, 1),
+            ('CLP', 'Peso chileno', '$', 'Chile', 'CL peso pesos', 0, 1),
+            ('BOB', 'Boliviano', 'Bs', 'Bolivia', 'BO bolivianos', 2, 1)
+        """.trimIndent())
+
+        // 3. Recrear ventas para incorporar numero_venta con correlativo incremental único por negocio
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS ventas_v8 (
+                id_venta INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                supabase_id TEXT NOT NULL,
+                id_negocio INTEGER NOT NULL,
+                id_usuario INTEGER NOT NULL,
+                numero_venta INTEGER NOT NULL DEFAULT 1,
+                fecha_venta INTEGER NOT NULL,
+                total_venta REAL NOT NULL,
+                costo_total REAL NOT NULL,
+                metodo_pago TEXT NOT NULL,
+                monto_recibido REAL,
+                cambio REAL,
+                notas TEXT,
+                updated_at INTEGER NOT NULL,
+                sync_status TEXT NOT NULL DEFAULT 'SYNCED',
+                FOREIGN KEY (id_negocio) REFERENCES negocios(id_negocio) ON DELETE CASCADE,
+                FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario) ON DELETE RESTRICT
+            )
+        """.trimIndent())
+
+        // Asignar numero_venta correlativo ordenado por fecha de venta para mantener la integridad
+        db.execSQL("""
+            INSERT INTO ventas_v8 (
+                id_venta, supabase_id, id_negocio, id_usuario, numero_venta, fecha_venta,
+                total_venta, costo_total, metodo_pago, monto_recibido, cambio, notas, updated_at, sync_status
+            )
+            SELECT id_venta, supabase_id, id_negocio, id_usuario,
+                   ROW_NUMBER() OVER (PARTITION BY id_negocio ORDER BY fecha_venta ASC, id_venta ASC) AS numero_venta,
+                   fecha_venta, total_venta, costo_total, metodo_pago, monto_recibido, cambio, notas, updated_at, sync_status
+            FROM ventas
+        """.trimIndent())
+
+        db.execSQL("DROP TABLE ventas")
+        db.execSQL("ALTER TABLE ventas_v8 RENAME TO ventas")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ventas_id_negocio ON ventas(id_negocio)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ventas_id_usuario ON ventas(id_usuario)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_ventas_fecha_venta ON ventas(fecha_venta)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_ventas_supabase_id ON ventas(supabase_id)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_ventas_id_negocio_numero_venta ON ventas(id_negocio, numero_venta)")
+    }
+}
+
 @Database(
     entities = [
         Usuario::class,
@@ -350,9 +428,10 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
         Lote::class,
         Movimiento::class,
         Venta::class,
-        DetalleVenta::class
+        DetalleVenta::class,
+        Moneda::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class InventaryDatabase : RoomDatabase() {
@@ -362,6 +441,7 @@ abstract class InventaryDatabase : RoomDatabase() {
     abstract fun loteDao(): LoteDao
     abstract fun movimientoDao(): MovimientoDao
     abstract fun ventaDao(): VentaDao
+    abstract fun monedaDao(): MonedaDao
 
     companion object {
         @Volatile
@@ -374,7 +454,7 @@ abstract class InventaryDatabase : RoomDatabase() {
                     InventaryDatabase::class.java,
                     "inventary_database"
                 )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
                 if (com.example.inventary.BuildConfig.DEBUG) {
                     builder.fallbackToDestructiveMigration()

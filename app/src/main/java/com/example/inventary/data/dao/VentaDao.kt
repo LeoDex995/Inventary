@@ -78,6 +78,12 @@ interface VentaDao {
     @Query("UPDATE ventas SET sync_status = :status WHERE id_venta = :id")
     suspend fun updateSyncStatus(id: Long, status: String): Int
 
+    @Query("SELECT COALESCE(MAX(numero_venta), 0) + 1 FROM ventas WHERE id_negocio = :idNegocio")
+    suspend fun getNextNumeroVenta(idNegocio: Long): Int
+
+    @Query("UPDATE ventas SET numero_venta = :numeroVenta WHERE id_venta = :idVenta")
+    suspend fun updateNumeroVenta(idVenta: Long, numeroVenta: Int): Int
+
     @Query("""
         SELECT d.id_detalle, d.id_venta, d.id_producto, p.nombre AS producto_nombre, 
                p.categoria AS producto_categoria, d.id_lote, d.cantidad, 

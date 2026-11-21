@@ -53,6 +53,7 @@ data class ReceiptItem(
 
 data class VentaReceipt(
     val idVenta: Long,
+    val numeroVenta: Int = 1,
     val fecha: Long,
     val items: List<ReceiptItem>,
     val totalVenta: Double,
@@ -89,21 +90,38 @@ class SalesViewModel(
     val catalogSearchQuery = MutableStateFlow("")
     val catalogSelectedCategory = MutableStateFlow<String?>(null)
 
-    // Productos activos con existencias para vender en el negocio activo
-    val availableProducts: StateFlow<List<ProductoConStock>> = activeNegocioId.flatMapLatest { id ->
+    // Mapa global reactivo sin filtros de existencias (P0: Solución definitiva bug falso Stock: 0)
+    val allProductsWithStock: StateFlow<List<ProductoConStock>> = activeNegocioId.flatMapLatest { id ->
         if (id == null) flowOf(emptyList<ProductoConStock>())
         else salesRepository.getAvailableProducts(id)
-    }.combine(catalogSearchQuery) { list: List<ProductoConStock>, query: String ->
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyList()
+    )
+
+    private val stockByProductId: StateFlow<Map<Long, Int>> = allProductsWithStock.map { list ->
+        list.associate { it.producto.id_producto to it.stockTotal }
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyMap()
+    )
+
+    // Productos filtrados exclusivamente para el explorador visual del catálogo rápido
+    val availableProducts: StateFlow<List<ProductoConStock>> = combine(
+        allProductsWithStock,
+        catalogSearchQuery,
+        catalogSelectedCategory
+    ) { list, query, category ->
         list.filter { item ->
             val matchesQuery = query.isBlank() || 
                 item.producto.nombre.contains(query, ignoreCase = true) ||
                 item.producto.codigo_barras.contains(query, ignoreCase = true) ||
                 item.producto.categoria.contains(query, ignoreCase = true)
-            matchesQuery
+            val matchesCategory = category == null || item.producto.categoria.equals(category, ignoreCase = true)
+            matchesQuery && matchesCategory
         }
-    }.combine(catalogSelectedCategory) { list: List<ProductoConStock>, category: String? ->
-        if (category == null) list
-        else list.filter { it.producto.categoria.equals(category, ignoreCase = true) }
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -139,14 +157,13 @@ class SalesViewModel(
         items.sumOf { it.subtotal }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
-    // Capa 2: Validación reactiva de stock disponible contra el carrito vivo
+    // Capa 2: Validación reactiva de stock disponible contra el inventario vivo no filtrado
     val validatedCartItems: StateFlow<List<ValidatedCartItem>> = combine(
         _cartItems,
-        availableProducts
-    ) { cartList, liveProducts ->
+        stockByProductId
+    ) { cartList, stockMap ->
         cartList.map { item ->
-            val liveProd = liveProducts.find { it.producto.id_producto == item.producto.id_producto }
-            val liveStock = liveProd?.stockTotal ?: 0
+            val liveStock = stockMap[item.producto.id_producto] ?: 0
             ValidatedCartItem(
                 cartItem = item.copy(stockDisponible = liveStock),
                 liveStockDisponible = liveStock,
@@ -229,9 +246,24 @@ class SalesViewModel(
         return true
     }
 
+    fun agregarProductoAlCarrito(producto: Producto, cantidad: Int = 1, onResult: ((Boolean, String) -> Unit)? = null): Boolean {
+        val stock = stockByProductId.value[producto.id_producto] ?: 0
+        if (stock <= 0) {
+            onResult?.invoke(false, "El producto '${producto.nombre}' no tiene stock disponible")
+            return false
+        }
+        val added = addToCart(producto, stock, cantidad)
+        if (added) {
+            onResult?.invoke(true, "Añadido: ${producto.nombre}")
+        } else {
+            onResult?.invoke(false, "No fue posible añadir '${producto.nombre}'")
+        }
+        return added
+    }
+
     fun addByBarcode(barcode: String, onResult: (Boolean, String) -> Unit) {
         val cleanBarcode = barcode.trim()
-        val products = availableProducts.value
+        val products = allProductsWithStock.value
         val found = products.find { it.producto.codigo_barras.trim().equals(cleanBarcode, ignoreCase = true) }
 
         if (found == null) {

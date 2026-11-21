@@ -32,12 +32,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.inventary.data.dao.DetalleVentaConProducto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.Venta
+import com.example.inventary.ui.sales.components.VentaDetailDialog
 import com.example.inventary.ui.theme.StockEmpty
 import com.example.inventary.ui.theme.StockEmptyBg
 import com.example.inventary.ui.theme.StockGood
 import com.example.inventary.ui.theme.StockGoodBg
 import com.example.inventary.ui.theme.StockLow
 import com.example.inventary.ui.theme.StockLowBg
+import com.example.inventary.ui.util.AppCurrencyFormatter
+import com.example.inventary.ui.util.LocalCurrency
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
@@ -69,7 +72,8 @@ fun SalesScreen(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
+    val currentCurrency = LocalCurrency.current
+    val currencyFormat = remember(currentCurrency) { AppCurrencyFormatter(currentCurrency) }
 
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0: Carrito, 1: Historial
     var showCatalogSheet by rememberSaveable { mutableStateOf(false) }
@@ -505,12 +509,11 @@ fun SalesScreen(
         )
     }
 
-    // Modal de Detalle de Venta Histórica
+    // Modal de Detalle de Venta Histórica (Unificado v6.2)
     selectedHistoricalSale?.let { (venta, detalles) ->
-        HistoricalSaleDetailDialog(
+        VentaDetailDialog(
             venta = venta,
             detalles = detalles,
-            currencyFormat = currencyFormat,
             onDismiss = { salesViewModel.dismissHistoricalSaleDetails() }
         )
     }
@@ -523,7 +526,7 @@ fun SalesScreen(
 @Composable
 fun CartItemCard(
     validatedItem: ValidatedCartItem,
-    currencyFormat: NumberFormat,
+    currencyFormat: AppCurrencyFormatter,
     otherSellersCount: Int = 0,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
@@ -824,7 +827,7 @@ fun EmptyHistoryView() {
 @Composable
 fun SaleHistoryCard(
     venta: Venta,
-    currencyFormat: NumberFormat,
+    currencyFormat: AppCurrencyFormatter,
     onClick: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy • hh:mm a", Locale.getDefault()) }
@@ -853,6 +856,7 @@ fun SaleHistoryCard(
                         when (venta.metodo_pago) {
                             "EFECTIVO" -> StockGoodBg
                             "TARJETA" -> MaterialTheme.colorScheme.primaryContainer
+                            "BILLETERA_DIGITAL" -> MaterialTheme.colorScheme.tertiaryContainer
                             else -> MaterialTheme.colorScheme.secondaryContainer
                         }
                     ),
@@ -862,6 +866,7 @@ fun SaleHistoryCard(
                     imageVector = when (venta.metodo_pago) {
                         "EFECTIVO" -> Icons.Filled.Payments
                         "TARJETA" -> Icons.Filled.CreditCard
+                        "BILLETERA_DIGITAL" -> Icons.Filled.QrCode2
                         else -> Icons.Filled.AccountBalance
                     },
                     contentDescription = null,
@@ -869,6 +874,7 @@ fun SaleHistoryCard(
                     tint = when (venta.metodo_pago) {
                         "EFECTIVO" -> StockGood
                         "TARJETA" -> MaterialTheme.colorScheme.primary
+                        "BILLETERA_DIGITAL" -> MaterialTheme.colorScheme.onTertiaryContainer
                         else -> MaterialTheme.colorScheme.secondary
                     }
                 )
@@ -878,7 +884,7 @@ fun SaleHistoryCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Venta #${venta.id_venta}",
+                    text = "Venta #${venta.numero_venta}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -946,7 +952,7 @@ fun CatalogModalSheet(
     otherSellersItems: Map<String, Int> = emptyMap(),
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
-    currencyFormat: NumberFormat,
+    currencyFormat: AppCurrencyFormatter,
     onDismiss: () -> Unit,
     onProductSelected: (ProductoConStock) -> Unit,
     onNavigateToScanner: () -> Unit
@@ -1114,7 +1120,7 @@ fun CatalogModalSheet(
 @Composable
 fun CheckoutDialog(
     totalImporte: Double,
-    currencyFormat: NumberFormat,
+    currencyFormat: AppCurrencyFormatter,
     isProcessing: Boolean,
     onDismiss: () -> Unit,
     onConfirmCheckout: (String, Double?, String?) -> Unit
@@ -1182,31 +1188,45 @@ fun CheckoutDialog(
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = metodoPago == "EFECTIVO",
-                        onClick = { metodoPago = "EFECTIVO" },
-                        label = { Text("Efectivo") },
-                        leadingIcon = { Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = metodoPago == "TARJETA",
-                        onClick = { metodoPago = "TARJETA" },
-                        label = { Text("Tarjeta") },
-                        leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    FilterChip(
-                        selected = metodoPago == "TRANSFERENCIA",
-                        onClick = { metodoPago = "TRANSFERENCIA" },
-                        label = { Text("Transf.") },
-                        leadingIcon = { Icon(Icons.Filled.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        modifier = Modifier.weight(1f)
-                    )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = metodoPago == "EFECTIVO",
+                            onClick = { metodoPago = "EFECTIVO" },
+                            label = { Text("Efectivo") },
+                            leadingIcon = { Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = metodoPago == "TARJETA",
+                            onClick = { metodoPago = "TARJETA" },
+                            label = { Text("Tarjeta") },
+                            leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = metodoPago == "TRANSFERENCIA",
+                            onClick = { metodoPago = "TRANSFERENCIA" },
+                            label = { Text("Transf.") },
+                            leadingIcon = { Icon(Icons.Filled.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilterChip(
+                            selected = metodoPago == "BILLETERA_DIGITAL",
+                            onClick = { metodoPago = "BILLETERA_DIGITAL" },
+                            label = { Text("Billetera") },
+                            leadingIcon = { Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 // Cálculo de Efectivo y Cambio
@@ -1326,7 +1346,7 @@ fun CheckoutDialog(
 @Composable
 fun ReceiptDialog(
     receipt: VentaReceipt,
-    currencyFormat: NumberFormat,
+    currencyFormat: AppCurrencyFormatter,
     onDismiss: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy • hh:mm a", Locale.getDefault()) }
@@ -1364,7 +1384,7 @@ fun ReceiptDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Ticket de Venta #${receipt.idVenta}",
+                    text = "Ticket de Venta #${receipt.numeroVenta}",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -1463,117 +1483,6 @@ fun ReceiptDialog(
                 shape = RoundedCornerShape(10.dp)
             ) {
                 Text("Listo / Nueva Venta")
-            }
-        }
-    )
-}
-
-// ==========================================
-// MODAL DE DETALLE DE VENTA HISTÓRICA
-// ==========================================
-
-@Composable
-fun HistoricalSaleDetailDialog(
-    venta: Venta,
-    detalles: List<DetalleVentaConProducto>,
-    currencyFormat: NumberFormat,
-    onDismiss: () -> Unit
-) {
-    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy • hh:mm a", Locale.getDefault()) }
-    val ganancia = venta.total_venta - venta.costo_total
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = "Detalle de Venta #${venta.id_venta}",
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = dateFormat.format(Date(venta.fecha_venta)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Método de pago: ${venta.metodo_pago}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                HorizontalDivider()
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 200.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(detalles) { d ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = d.producto_nombre,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${d.cantidad} un. x ${currencyFormat.format(d.precio_unitario)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                text = currencyFormat.format(d.subtotal),
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                HorizontalDivider()
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Total:", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = currencyFormat.format(venta.total_venta),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text("Ganancia Neta:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        text = currencyFormat.format(ganancia),
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = StockGood
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cerrar")
             }
         }
     )

@@ -12,6 +12,12 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore(name = "user_session")
 
+enum class AppThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}
+
 class SessionManager(private val context: Context) {
     companion object {
         val LOGGED_IN_USER_ID = longPreferencesKey("logged_in_user_id")
@@ -25,6 +31,10 @@ class SessionManager(private val context: Context) {
         val ACTIVE_NEGOCIO_NOMBRE = stringPreferencesKey("active_negocio_nombre")
         val ACTIVE_NEGOCIO_ROL = stringPreferencesKey("active_negocio_rol")
         val ACTIVE_NEGOCIO_CODIGO = stringPreferencesKey("active_negocio_codigo")
+        val ACTIVE_NEGOCIO_MONEDA = stringPreferencesKey("active_negocio_moneda")
+
+        // Preferencias de la aplicación
+        val THEME_MODE = stringPreferencesKey("theme_mode")
     }
 
     val loggedInUserId: Flow<Long?> = context.dataStore.data.map { preferences ->
@@ -63,6 +73,19 @@ class SessionManager(private val context: Context) {
         preferences[ACTIVE_NEGOCIO_CODIGO]
     }
 
+    val activeNegocioMoneda: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[ACTIVE_NEGOCIO_MONEDA] ?: "PEN"
+    }
+
+    val themeMode: Flow<AppThemeMode> = context.dataStore.data.map { preferences ->
+        val raw = preferences[THEME_MODE] ?: AppThemeMode.SYSTEM.name
+        try {
+            AppThemeMode.valueOf(raw)
+        } catch (_: Exception) {
+            AppThemeMode.SYSTEM
+        }
+    }
+
     suspend fun saveSession(
         userId: Long,
         supabaseUid: String? = null,
@@ -88,7 +111,8 @@ class SessionManager(private val context: Context) {
         uid: String,
         nombre: String,
         rol: String,
-        codigo: String
+        codigo: String,
+        moneda: String = "PEN"
     ) {
         context.dataStore.edit { preferences ->
             preferences[ACTIVE_NEGOCIO_ID] = id
@@ -96,6 +120,19 @@ class SessionManager(private val context: Context) {
             preferences[ACTIVE_NEGOCIO_NOMBRE] = nombre
             preferences[ACTIVE_NEGOCIO_ROL] = rol
             preferences[ACTIVE_NEGOCIO_CODIGO] = codigo
+            preferences[ACTIVE_NEGOCIO_MONEDA] = moneda
+        }
+    }
+
+    suspend fun updateActiveNegocioMoneda(moneda: String) {
+        context.dataStore.edit { preferences ->
+            preferences[ACTIVE_NEGOCIO_MONEDA] = moneda
+        }
+    }
+
+    suspend fun setThemeMode(mode: AppThemeMode) {
+        context.dataStore.edit { preferences ->
+            preferences[THEME_MODE] = mode.name
         }
     }
 
@@ -106,6 +143,7 @@ class SessionManager(private val context: Context) {
             preferences.remove(ACTIVE_NEGOCIO_NOMBRE)
             preferences.remove(ACTIVE_NEGOCIO_ROL)
             preferences.remove(ACTIVE_NEGOCIO_CODIGO)
+            preferences.remove(ACTIVE_NEGOCIO_MONEDA)
         }
     }
 
@@ -126,6 +164,7 @@ class SessionManager(private val context: Context) {
                 preferences.remove(ACTIVE_NEGOCIO_NOMBRE)
                 preferences.remove(ACTIVE_NEGOCIO_ROL)
                 preferences.remove(ACTIVE_NEGOCIO_CODIGO)
+                preferences.remove(ACTIVE_NEGOCIO_MONEDA)
             }
             return true
         }
@@ -141,6 +180,7 @@ class SessionManager(private val context: Context) {
             preferences.remove(ACTIVE_NEGOCIO_NOMBRE)
             preferences.remove(ACTIVE_NEGOCIO_ROL)
             preferences.remove(ACTIVE_NEGOCIO_CODIGO)
+            preferences.remove(ACTIVE_NEGOCIO_MONEDA)
             // Se conservan REMEMBER_ME y SAVED_EMAIL para autocompletar el correo en el próximo login
         }
     }

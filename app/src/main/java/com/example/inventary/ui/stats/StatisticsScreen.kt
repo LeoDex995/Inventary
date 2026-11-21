@@ -1,6 +1,7 @@
 package com.example.inventary.ui.stats
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,7 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.inventary.data.dao.ReporteProductoSalida
 import com.example.inventary.data.entity.Venta
+import com.example.inventary.ui.sales.components.VentaDetailDialog
 import com.example.inventary.ui.theme.*
+import com.example.inventary.ui.util.AppCurrencyFormatter
+import com.example.inventary.ui.util.LocalCurrency
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -42,7 +46,9 @@ fun StatisticsScreen(
     onNavigateToHome: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val currencyFormat = remember { NumberFormat.getCurrencyInstance(Locale.getDefault()) }
+    val selectedTicketDetails by viewModel.selectedTicketDetails.collectAsStateWithLifecycle()
+    val currentCurrency = LocalCurrency.current
+    val currencyFormat = remember(currentCurrency) { AppCurrencyFormatter(currentCurrency) }
     val shortDateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()) }
     val dateTimeFormat = remember { SimpleDateFormat("dd/MM/yyyy • hh:mm a", Locale.getDefault()) }
 
@@ -326,7 +332,12 @@ fun StatisticsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                listOf("EFECTIVO", "TARJETA", "TRANSFERENCIA").forEach { metodo ->
+                                listOf(
+                                    "EFECTIVO" to "Efectivo",
+                                    "TARJETA" to "Tarjeta",
+                                    "TRANSFERENCIA" to "Transf.",
+                                    "BILLETERA_DIGITAL" to "Billetera"
+                                ).forEach { (metodo, label) ->
                                     val monto = uiState.ingresosPorMetodoPago[metodo] ?: 0.0
                                     Surface(
                                         modifier = Modifier.weight(1f),
@@ -334,18 +345,18 @@ fun StatisticsScreen(
                                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                                     ) {
                                         Column(
-                                            modifier = Modifier.padding(10.dp),
+                                            modifier = Modifier.padding(8.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
                                             Text(
-                                                text = metodo,
+                                                text = label,
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = currencyFormat.format(monto),
-                                                style = MaterialTheme.typography.bodyMedium,
+                                                style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
@@ -417,12 +428,21 @@ fun StatisticsScreen(
                         SaleReportTicketRow(
                             venta = venta,
                             currencyFormat = currencyFormat,
-                            dateTimeFormat = dateTimeFormat
+                            dateTimeFormat = dateTimeFormat,
+                            onClick = { viewModel.loadTicketDetails(venta) }
                         )
                     }
                 }
             }
         }
+    }
+
+    selectedTicketDetails?.let { (venta, detalles) ->
+        VentaDetailDialog(
+            venta = venta,
+            detalles = detalles,
+            onDismiss = { viewModel.dismissTicketDetails() }
+        )
     }
 }
 
@@ -484,7 +504,7 @@ private fun ReportKpiCard(
 private fun ProductOutputReportCard(
     rank: Int,
     item: ReporteProductoSalida,
-    currencyFormat: NumberFormat
+    currencyFormat: AppCurrencyFormatter
 ) {
     ElevatedCard(
         modifier = Modifier.fillMaxWidth(),
@@ -581,12 +601,15 @@ private fun ProductOutputReportCard(
 @Composable
 private fun SaleReportTicketRow(
     venta: Venta,
-    currencyFormat: NumberFormat,
-    dateTimeFormat: SimpleDateFormat
+    currencyFormat: AppCurrencyFormatter,
+    dateTimeFormat: SimpleDateFormat,
+    onClick: () -> Unit
 ) {
     val ganancia = venta.total_venta - venta.costo_total
     OutlinedCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(
@@ -597,8 +620,15 @@ private fun SaleReportTicketRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                val metodoLabel = when (venta.metodo_pago) {
+                    "EFECTIVO" -> "Efectivo"
+                    "TARJETA" -> "Tarjeta"
+                    "TRANSFERENCIA" -> "Transferencia"
+                    "BILLETERA_DIGITAL" -> "Billetera Digital"
+                    else -> venta.metodo_pago
+                }
                 Text(
-                    text = "Ticket #${venta.id_venta} • ${venta.metodo_pago}",
+                    text = "Venta #${venta.numero_venta} • $metodoLabel",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )

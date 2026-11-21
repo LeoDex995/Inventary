@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.inventary.ui.theme.*
+import com.example.inventary.ui.util.LocalCurrency
+import com.example.inventary.ui.util.formatMoney
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -56,7 +58,7 @@ fun HomeScreen(
     val totalAlertas = productosAgotados.size + productosBajoStock.size + lotesPorVencer.size
     val hasCritical = productosAgotados.isNotEmpty() || lotesPorVencer.any { it.lote.fecha_vencimiento != null && it.lote.fecha_vencimiento!! < now }
 
-    val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
+    val currency = LocalCurrency.current
     val dateFormat = SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag("es-ES"))
     val todayFormatted = dateFormat.format(Date()).replaceFirstChar { it.uppercase() }
 
@@ -168,7 +170,7 @@ fun HomeScreen(
                 ) {
                     KpiCard(
                         title = "Inversión en Lotes",
-                        value = currencyFormat.format(valorInventario),
+                        value = formatMoney(valorInventario, currency),
                         caption = "Valoración total",
                         icon = Icons.Filled.Paid,
                         iconColor = AmberTertiaryLight,
@@ -402,7 +404,7 @@ fun HomeScreen(
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
-                                    text = currencyFormat.format(item.lote.costo_unitario) + "/u",
+                                    text = "${formatMoney(item.lote.costo_unitario, currency)}/u",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

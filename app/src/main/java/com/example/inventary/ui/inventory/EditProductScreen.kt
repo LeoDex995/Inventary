@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.ui.util.LocalCurrency
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -28,6 +29,7 @@ fun EditProductScreen(
     val productos by viewModel.baseProductosConStock.collectAsStateWithLifecycle()
     val productoConStock = productos.find { it.producto.id_producto == productoId }
     val operationError by viewModel.operationError.collectAsStateWithLifecycle()
+    val currency = LocalCurrency.current
 
     DisposableEffect(Unit) {
         onDispose {
@@ -143,7 +145,7 @@ fun EditProductScreen(
             OutlinedTextField(
                 value = precioVenta,
                 onValueChange = { precioVenta = it },
-                label = { Text("Precio de Venta Sugerido ($) *") },
+                label = { Text("Precio de Venta Sugerido (${currency.simbolo}) *") },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) },
                 singleLine = true,

@@ -19,6 +19,7 @@ data class Negocio(
     val codigo_invitacion: String,
     val propietario_supabase_id: String,
     val logo_url: String? = null,
+    val moneda_codigo: String = "PEN",
     val activo: Boolean = true,
     val updated_at: Long = System.currentTimeMillis()
 )

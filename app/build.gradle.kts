@@ -109,6 +109,9 @@ dependencies {
     // Coil 3
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+
+    // Image Cropper
+    implementation(libs.vanniktech.image.cropper)
     
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))

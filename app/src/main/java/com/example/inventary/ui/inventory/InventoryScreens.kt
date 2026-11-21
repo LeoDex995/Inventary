@@ -31,6 +31,9 @@ import com.example.inventary.ui.theme.StockGood
 import com.example.inventary.ui.theme.StockGoodBg
 import com.example.inventary.ui.theme.StockLow
 import com.example.inventary.ui.theme.StockLowBg
+import com.example.inventary.ui.util.LocalCurrency
+import com.example.inventary.ui.util.formatMoney
+import java.text.Normalizer
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -217,9 +220,9 @@ fun InventoryScreen(
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val currencyFmt = NumberFormat.getCurrencyInstance(Locale.getDefault())
+                                    val currency = LocalCurrency.current
                                     Text(
-                                        text = "${currencyFmt.format(item.producto.precio_venta)} • ${item.producto.categoria}",
+                                        text = "${formatMoney(item.producto.precio_venta, currency)} • ${item.producto.categoria}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -266,6 +269,7 @@ fun AddProductScreen(
     var codigoBarras by rememberSaveable { mutableStateOf("") }
     var precioVenta by rememberSaveable { mutableStateOf("") }
     val operationError by viewModel.operationError.collectAsStateWithLifecycle()
+    val currency = LocalCurrency.current
 
     DisposableEffect(Unit) {
         onDispose {
@@ -370,7 +374,7 @@ fun AddProductScreen(
             OutlinedTextField(
                 value = precioVenta,
                 onValueChange = { precioVenta = it },
-                label = { Text("Precio de Venta Sugerido ($) *") },
+                label = { Text("Precio de Venta Sugerido (${currency.simbolo}) *") },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) },
                 singleLine = true,
@@ -433,6 +437,7 @@ fun AddLoteScreen(
     }
 
     var expanded by remember { mutableStateOf(false) }
+    var productoQuery by rememberSaveable { mutableStateOf("") }
     var selectedProducto by remember { mutableStateOf<Producto?>(null) }
 
     var cantidad by rememberSaveable { mutableStateOf("") }
@@ -444,7 +449,7 @@ fun AddLoteScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState()
 
-    val currencyFormat = NumberFormat.getCurrencyInstance(Locale.getDefault())
+    val currency = LocalCurrency.current
     val dateFormat = remember {
         SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).apply {
             timeZone = TimeZone.getTimeZone("UTC")
@@ -454,6 +459,27 @@ fun AddLoteScreen(
     val qty = cantidad.toIntOrNull() ?: 0
     val cost = costoUnitario.toDoubleOrNull() ?: 0.0
     val totalInversion = qty * cost
+
+    val normalizedQuery = remember(productoQuery) {
+        Normalizer.normalize(productoQuery.trim(), Normalizer.Form.NFD)
+            .replace("\\p{InCombiningDiacriticalMarks}+".toRegex(), "")
+            .lowercase()
+    }
+    val filteredProducts = remember(productos, normalizedQuery) {
+        if (normalizedQuery.length >= 3) {
+            productos.filter { item ->
+                val normNombre = Normalizer.normalize(item.producto.nombre, Normalizer.Form.NFD)
+                    .replace("\\p{InCombiningDiacriticalMarks}+".toRegex(), "")
+                    .lowercase()
+                val normCode = item.producto.codigo_barras.lowercase()
+                normNombre.contains(normalizedQuery) || normCode.contains(normalizedQuery)
+            }
+        } else {
+            emptyList()
+        }
+    }
+    val isQueryTooShort = productoQuery.trim().isNotEmpty() && productoQuery.trim().length < 3
+    val shouldShowMenu = expanded && productoQuery.trim().length >= 3 && selectedProducto == null && filteredProducts.isNotEmpty()
 
     if (showDatePicker) {
         DatePickerDialog(
@@ -538,41 +564,65 @@ fun AddLoteScreen(
             }
 
             ExposedDropdownMenuBox(
-                expanded = expanded,
+                expanded = shouldShowMenu,
                 onExpandedChange = { expanded = it }
             ) {
                 OutlinedTextField(
-                    value = selectedProducto?.nombre ?: "",
-                    onValueChange = {},
-                    readOnly = true,
+                    value = productoQuery,
+                    onValueChange = { newText ->
+                        productoQuery = newText
+                        if (selectedProducto != null && selectedProducto?.nombre != newText) {
+                            selectedProducto = null
+                        }
+                        expanded = true
+                    },
                     label = { Text("Producto a Abastecer *") },
-                    placeholder = { Text("Selecciona un producto del catálogo") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                    placeholder = { Text("Escribe al menos 3 letras para buscar...") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (selectedProducto != null) {
+                            Icon(Icons.Filled.CheckCircle, contentDescription = "Seleccionado", tint = MaterialTheme.colorScheme.primary)
+                        } else {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = shouldShowMenu)
+                        }
+                    },
+                    supportingText = {
+                        if (selectedProducto != null) {
+                            Text("✓ Producto seleccionado correctamente", color = MaterialTheme.colorScheme.primary)
+                        } else if (isQueryTooShort) {
+                            Text("Escribe al menos 3 letras para buscar el producto", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else if (productoQuery.trim().length >= 3 && filteredProducts.isEmpty()) {
+                            Text("No se encontraron coincidencias para '$productoQuery'", color = MaterialTheme.colorScheme.error)
+                        } else if (productoQuery.trim().length >= 3) {
+                            Text("${filteredProducts.size} coincidencias encontradas", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    },
+                    singleLine = true,
                     modifier = Modifier
-                        .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = true)
+                        .menuAnchor(type = ExposedDropdownMenuAnchorType.PrimaryEditable, enabled = true)
                         .fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 )
                 ExposedDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false }
+                    expanded = shouldShowMenu,
+                    onDismissRequest = { expanded = false },
+                    modifier = Modifier.heightIn(max = 240.dp)
                 ) {
-                    if (productos.isEmpty()) {
-                        DropdownMenuItem(
-                            text = { Text("No hay productos disponibles") },
-                            onClick = { expanded = false }
-                        )
-                    }
-                    productos.forEach { item ->
+                    filteredProducts.forEach { item ->
                         DropdownMenuItem(
                             text = {
                                 Column {
                                     Text(item.producto.nombre, fontWeight = FontWeight.SemiBold)
-                                    Text("Stock actual: ${item.stockTotal} uds", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(
+                                        text = "Código: ${item.producto.codigo_barras.ifBlank { "S/C" }} • Stock actual: ${item.stockTotal} uds",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             },
                             onClick = {
                                 selectedProducto = item.producto
+                                productoQuery = item.producto.nombre
                                 expanded = false
                             }
                         )
@@ -596,7 +646,7 @@ fun AddLoteScreen(
                 OutlinedTextField(
                     value = costoUnitario,
                     onValueChange = { costoUnitario = it },
-                    label = { Text("Costo Unit. ($) *") },
+                    label = { Text("Costo Unit. (${currency.simbolo}) *") },
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp),
@@ -680,13 +730,13 @@ fun AddLoteScreen(
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "${qty} uds × ${currencyFormat.format(cost)}",
+                            text = "${qty} uds × ${formatMoney(cost, currency)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        text = currencyFormat.format(totalInversion),
+                        text = formatMoney(totalInversion, currency),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
