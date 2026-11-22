@@ -37,6 +37,7 @@ data class VentaDto(
     val id: String,
     val negocio_id: String,
     val usuario_id: String,
+    val nombre_vendedor: String = "Usuario",
     val anio_venta: Int = 2026,
     val numero_venta: Int? = null,
     val fecha_venta: Long,
@@ -83,6 +84,7 @@ data class MovimientoDto(
 data class VentaRpcResponse(
     val status: String,
     val venta_id: String,
+    val nombre_vendedor: String? = null,
     val anio_venta: Int? = null,
     val numero_venta: Int? = null,
     val subtotal_bruto: Double? = null,

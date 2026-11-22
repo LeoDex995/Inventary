@@ -55,6 +55,7 @@ fun EditProductScreen(
         }
     }
 
+    var isInitialized by rememberSaveable(productoId) { mutableStateOf(false) }
     var nombre by rememberSaveable { mutableStateOf(productoConStock?.producto?.nombre ?: "") }
     var categoria by rememberSaveable { mutableStateOf(productoConStock?.producto?.categoria ?: "") }
     var codigoBarras by rememberSaveable { mutableStateOf(productoConStock?.producto?.codigo_barras ?: "") }
@@ -121,24 +122,15 @@ fun EditProductScreen(
     }
 
     LaunchedEffect(productoConStock) {
-        if (productoConStock != null) {
-            if (nombre.isEmpty()) {
-                nombre = productoConStock.producto.nombre
-            }
-            if (categoria.isEmpty()) {
-                categoria = productoConStock.producto.categoria
-            }
-            if (codigoBarras.isEmpty()) {
-                codigoBarras = productoConStock.producto.codigo_barras
-            }
-            if (precioVenta.isEmpty()) {
-                precioVenta = productoConStock.producto.precio_venta.toString()
-            }
-            if (currentImageUrl == null && productoConStock.producto.imagen_url != null) {
-                currentImageUrl = productoConStock.producto.imagen_url
-            }
+        if (productoConStock != null && !isInitialized) {
+            nombre = productoConStock.producto.nombre
+            categoria = productoConStock.producto.categoria
+            codigoBarras = productoConStock.producto.codigo_barras
+            precioVenta = productoConStock.producto.precio_venta.toString()
+            currentImageUrl = productoConStock.producto.imagen_url
             tipoItem = productoConStock.producto.tipo_item
             controlarStock = productoConStock.producto.controlar_stock
+            isInitialized = true
         }
     }
 

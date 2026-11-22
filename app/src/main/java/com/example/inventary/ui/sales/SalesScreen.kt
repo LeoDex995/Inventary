@@ -968,7 +968,7 @@ fun SaleHistoryCard(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = dateFormat.format(Date(venta.fecha_venta)),
+                    text = "${dateFormat.format(Date(venta.fecha_venta))} • Por: ${venta.nombre_vendedor.ifBlank { "Usuario" }}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1555,6 +1555,14 @@ fun ReceiptDialog(
                     text = dateFormat.format(Date(receipt.fecha)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "Atendido por: ${receipt.nombreVendedor.ifBlank { "Usuario" }}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )

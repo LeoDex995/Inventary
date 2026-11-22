@@ -261,6 +261,7 @@ class SyncRepository(
                             existing.copy(
                                 anio_venta = dto.anio_venta,
                                 numero_venta = dto.numero_venta ?: existing.numero_venta,
+                                nombre_vendedor = dto.nombre_vendedor,
                                 total_venta = dto.total_venta,
                                 costo_total = dto.costo_total,
                                 metodo_pago = dto.metodo_pago,
@@ -280,6 +281,7 @@ class SyncRepository(
                             supabase_id = dto.id,
                             id_negocio = localNegocioId,
                             id_usuario = userId,
+                            nombre_vendedor = dto.nombre_vendedor,
                             anio_venta = dto.anio_venta,
                             numero_venta = assignedNumero,
                             fecha_venta = dto.fecha_venta,
@@ -539,6 +541,7 @@ class SyncRepository(
             id = venta.supabase_id,
             negocio_id = negocio.supabase_id,
             usuario_id = userUid,
+            nombre_vendedor = venta.nombre_vendedor,
             anio_venta = venta.anio_venta,
             numero_venta = venta.numero_venta,
             fecha_venta = venta.fecha_venta,

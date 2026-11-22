@@ -62,7 +62,8 @@ data class VentaReceipt(
     val metodoPago: String,
     val montoRecibido: Double?,
     val cambio: Double?,
-    val notas: String?
+    val notas: String?,
+    val nombreVendedor: String = "Usuario"
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)

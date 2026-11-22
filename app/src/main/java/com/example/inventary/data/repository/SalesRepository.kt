@@ -91,6 +91,7 @@ class SalesRepository(
             val negocioUid = sessionManager.activeNegocioUid.first()
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
+            val vendedorActual = database.usuarioDao().getUsuarioById(userId)?.nombre_usuario ?: "Usuario"
 
             if (itemsToSell.isEmpty()) {
                 throw IllegalStateException("El carrito de ventas está vacío")
@@ -159,7 +160,8 @@ class SalesRepository(
                         metodoPago = metodoPago,
                         montoRecibido = montoRecibido,
                         cambio = rpcResponse.cambio,
-                        notas = notas?.trim()?.ifBlank { null }
+                        notas = notas?.trim()?.ifBlank { null },
+                        nombreVendedor = rpcResponse.nombre_vendedor ?: localVenta?.nombre_vendedor ?: vendedorActual
                     )
                 } catch (e: Exception) {
                     val msg = e.message ?: ""
@@ -190,7 +192,8 @@ class SalesRepository(
                 userId = userId,
                 timestamp = timestamp,
                 totalVenta = totalVenta,
-                descuento = descuento
+                descuento = descuento,
+                vendedor = vendedorActual
             )
         }
     }
@@ -204,7 +207,8 @@ class SalesRepository(
         userId: Long,
         timestamp: Long,
         totalVenta: Double,
-        descuento: Double = 0.0
+        descuento: Double = 0.0,
+        vendedor: String = "Usuario"
     ): VentaReceipt {
         return database.withTransaction {
             // Verificación previa de existencias FEFO exclusivamente para productos que controlan stock
@@ -321,6 +325,7 @@ class SalesRepository(
                 supabase_id = java.util.UUID.randomUUID().toString(),
                 id_negocio = negocioId,
                 id_usuario = userId,
+                nombre_vendedor = vendedor,
                 anio_venta = anioVenta,
                 numero_venta = nextNumeroVenta,
                 fecha_venta = timestamp,
@@ -352,7 +357,8 @@ class SalesRepository(
                 metodoPago = metodoPago,
                 montoRecibido = montoRecibido,
                 cambio = cambio,
-                notas = cleanNotas
+                notas = cleanNotas,
+                nombreVendedor = vendedor
             )
         }
     }

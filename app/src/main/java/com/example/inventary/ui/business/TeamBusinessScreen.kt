@@ -156,26 +156,11 @@ fun TeamBusinessScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Spacer(Modifier.height(3.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = MaterialTheme.colorScheme.secondaryContainer
-                                        ) {
-                                            Text(
-                                                text = (activeRol ?: "MIEMBRO").uppercase(),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            text = "• ${currency.codigoIso} (${currency.simbolo})",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    Text(
+                                        text = "${currency.codigoIso} (${currency.simbolo})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
 
@@ -729,27 +714,19 @@ fun ManageBusinessModal(
     var editNombre by rememberSaveable { mutableStateOf(currentNombre) }
     var showDeleteConfirmDialog by rememberSaveable { mutableStateOf(false) }
     var deleteInputConfirmText by rememberSaveable { mutableStateOf("") }
-    var uploadedLogoUrl by rememberSaveable { mutableStateOf<String?>(null) }
-    var isUploadingLogo by rememberSaveable { mutableStateOf(false) }
+    var pendingLogoBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingLogoPreviewUri by remember { mutableStateOf<Uri?>(null) }
 
     val cropLogoLauncher = rememberLauncherForActivityResult(CropImageContract()) { result ->
         if (result.isSuccessful) {
             val uri = result.uriContent
             if (uri != null) {
-                isUploadingLogo = true
                 scope.launch {
                     val bytes = ImageUploadHelper.readAndCompressImage(context, uri, 512, 512)
                     if (bytes != null) {
-                        businessViewModel.subirLogo(bytes) { url ->
-                            uploadedLogoUrl = url
-                            isUploadingLogo = false
-                            ImageUploadHelper.clearCropCache(context)
-                            if (url != null) {
-                                Toast.makeText(context, "Logo subido correctamente", Toast.LENGTH_SHORT).show()
-                            }
-                        }
+                        pendingLogoBytes = bytes
+                        pendingLogoPreviewUri = uri
                     } else {
-                        isUploadingLogo = false
                         ImageUploadHelper.clearCropCache(context)
                         Toast.makeText(context, "Error procesando el logo", Toast.LENGTH_SHORT).show()
                     }
@@ -788,10 +765,19 @@ fun ManageBusinessModal(
         }
     }
 
-    val displayLogo = uploadedLogoUrl ?: currentLogoUrl
+    val displayLogo = pendingLogoPreviewUri ?: currentLogoUrl
+    val hasChanges = (editNombre.trim() != currentNombre.trim()) || (pendingLogoBytes != null)
+    val isBusy = actionState is BusinessActionState.Loading
 
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            if (!isBusy) {
+                pendingLogoBytes = null
+                pendingLogoPreviewUri = null
+                ImageUploadHelper.clearCropCache(context)
+                onDismiss()
+            }
+        },
         title = { Text("Gestionar Negocio", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -820,35 +806,41 @@ fun ManageBusinessModal(
                 )
 
                 // Subida y Vista Previa de Logo (1:1, máx 5 MB)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (!displayLogo.isNullOrBlank()) {
-                        AsyncImage(
-                            model = displayLogo,
-                            contentDescription = "Logo actual",
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                            contentScale = ContentScale.Crop
-                        )
-                        Spacer(Modifier.width(12.dp))
-                    }
-
-                    OutlinedButton(
-                        onClick = { galleryLogoLauncher.launch("image/*") },
-                        enabled = !isUploadingLogo,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (isUploadingLogo) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp))
-                        } else {
+                        if (displayLogo != null) {
+                            AsyncImage(
+                                model = displayLogo,
+                                contentDescription = "Logo actual",
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(RoundedCornerShape(12.dp)),
+                                contentScale = ContentScale.Crop
+                            )
+                            Spacer(Modifier.width(12.dp))
+                        }
+
+                        OutlinedButton(
+                            onClick = { galleryLogoLauncher.launch("image/*") },
+                            enabled = !isBusy,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
                             Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
                             Text(if (displayLogo != null) "Cambiar Logo" else "Subir Logo (1:1)")
                         }
+                    }
+
+                    if (pendingLogoBytes != null) {
+                        Text(
+                            text = "Vista previa — pulsa Guardar Cambios para aplicar",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
 
@@ -877,17 +869,34 @@ fun ManageBusinessModal(
         confirmButton = {
             Button(
                 onClick = {
-                    businessViewModel.actualizarNegocio(editNombre, uploadedLogoUrl) {
+                    businessViewModel.guardarCambiosNegocio(editNombre.trim(), pendingLogoBytes) {
+                        ImageUploadHelper.clearCropCache(context)
                         onDismiss()
                     }
                 },
-                enabled = editNombre.isNotBlank() && !isUploadingLogo
+                enabled = editNombre.isNotBlank() && hasChanges && !isBusy
             ) {
+                if (isBusy) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = MaterialTheme.colorScheme.onPrimary,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Text("Guardar Cambios")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(
+                onClick = {
+                    pendingLogoBytes = null
+                    pendingLogoPreviewUri = null
+                    ImageUploadHelper.clearCropCache(context)
+                    onDismiss()
+                },
+                enabled = !isBusy
+            ) {
                 Text("Cancelar")
             }
         }

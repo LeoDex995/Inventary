@@ -170,6 +170,35 @@ class BusinessViewModel(
         }
     }
 
+    fun guardarCambiosNegocio(nuevoNombre: String, pendingLogoBytes: ByteArray?, onSuccess: () -> Unit) {
+        viewModelScope.launch {
+            val id = sessionManager.activeNegocioId.first() ?: return@launch
+            val uid = sessionManager.activeNegocioUid.first() ?: return@launch
+            _actionState.value = BusinessActionState.Loading
+
+            var finalLogoUrl: String? = null
+            if (pendingLogoBytes != null) {
+                val uploadResult = repository.subirLogoNegocio(uid, pendingLogoBytes)
+                if (uploadResult.isFailure) {
+                    _actionState.value = BusinessActionState.Error(
+                        ErrorMessageParser.parse(uploadResult.exceptionOrNull() ?: Exception(), "Error al subir logo del negocio.")
+                    )
+                    return@launch
+                }
+                finalLogoUrl = uploadResult.getOrNull()
+            }
+
+            val result = repository.actualizarNegocio(id, uid, nuevoNombre, finalLogoUrl)
+            result.onSuccess {
+                _actionState.value = BusinessActionState.Success("Negocio actualizado correctamente.")
+                refreshBusinesses()
+                onSuccess()
+            }.onFailure { e ->
+                _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al actualizar negocio."))
+            }
+        }
+    }
+
     fun actualizarNegocio(nuevoNombre: String, nuevoLogoUrl: String? = null, onSuccess: () -> Unit) {
         viewModelScope.launch {
             val id = sessionManager.activeNegocioId.first() ?: return@launch

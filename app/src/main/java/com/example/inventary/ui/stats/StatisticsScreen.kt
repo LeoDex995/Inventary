@@ -968,7 +968,7 @@ private fun SaleReportTicketRow(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = dateTimeFormat.format(Date(venta.fecha_venta)),
+                    text = "${dateTimeFormat.format(Date(venta.fecha_venta))} • Por: ${venta.nombre_vendedor.ifBlank { "Usuario" }}",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

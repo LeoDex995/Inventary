@@ -35,6 +35,7 @@ data class Venta(
     val supabase_id: String = "",
     val id_negocio: Long,
     val id_usuario: Long, // Quién realizó la venta (auditoría / cajero)
+    val nombre_vendedor: String = "Usuario",
     val anio_venta: Int = 2026,
     val numero_venta: Int = 1,
     val fecha_venta: Long, // timestamp en ms
