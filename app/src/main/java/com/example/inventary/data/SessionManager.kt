@@ -32,9 +32,11 @@ class SessionManager(private val context: Context) {
         val ACTIVE_NEGOCIO_ROL = stringPreferencesKey("active_negocio_rol")
         val ACTIVE_NEGOCIO_CODIGO = stringPreferencesKey("active_negocio_codigo")
         val ACTIVE_NEGOCIO_MONEDA = stringPreferencesKey("active_negocio_moneda")
+        val ACTIVE_NEGOCIO_LOGO_URL = stringPreferencesKey("active_negocio_logo_url")
 
         // Preferencias de la aplicación
         val THEME_MODE = stringPreferencesKey("theme_mode")
+        val APP_LANGUAGE = stringPreferencesKey("app_language")
 
         // Notificaciones únicas del ciclo de vida de la cuenta
         val PENDING_ACCOUNT_DELETION_NOTICE = booleanPreferencesKey("pending_account_deletion_notice")
@@ -107,6 +109,14 @@ class SessionManager(private val context: Context) {
         preferences[ACTIVE_NEGOCIO_MONEDA] ?: "PEN"
     }
 
+    val activeNegocioLogoUrl: Flow<String?> = context.dataStore.data.map { preferences ->
+        preferences[ACTIVE_NEGOCIO_LOGO_URL]
+    }
+
+    val appLanguage: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[APP_LANGUAGE] ?: "system"
+    }
+
     val themeMode: Flow<AppThemeMode> = context.dataStore.data.map { preferences ->
         val raw = preferences[THEME_MODE] ?: AppThemeMode.SYSTEM.name
         try {
@@ -142,7 +152,8 @@ class SessionManager(private val context: Context) {
         nombre: String,
         rol: String,
         codigo: String,
-        moneda: String = "PEN"
+        moneda: String = "PEN",
+        logoUrl: String? = null
     ) {
         context.dataStore.edit { preferences ->
             preferences[ACTIVE_NEGOCIO_ID] = id
@@ -151,6 +162,11 @@ class SessionManager(private val context: Context) {
             preferences[ACTIVE_NEGOCIO_ROL] = rol
             preferences[ACTIVE_NEGOCIO_CODIGO] = codigo
             preferences[ACTIVE_NEGOCIO_MONEDA] = moneda
+            if (logoUrl != null) {
+                preferences[ACTIVE_NEGOCIO_LOGO_URL] = logoUrl
+            } else {
+                preferences.remove(ACTIVE_NEGOCIO_LOGO_URL)
+            }
         }
     }
 
@@ -163,6 +179,22 @@ class SessionManager(private val context: Context) {
     suspend fun updateActiveNegocioNombre(nombre: String) {
         context.dataStore.edit { preferences ->
             preferences[ACTIVE_NEGOCIO_NOMBRE] = nombre
+        }
+    }
+
+    suspend fun updateActiveNegocioLogoUrl(logoUrl: String?) {
+        context.dataStore.edit { preferences ->
+            if (logoUrl != null) {
+                preferences[ACTIVE_NEGOCIO_LOGO_URL] = logoUrl
+            } else {
+                preferences.remove(ACTIVE_NEGOCIO_LOGO_URL)
+            }
+        }
+    }
+
+    suspend fun setAppLanguage(lang: String) {
+        context.dataStore.edit { preferences ->
+            preferences[APP_LANGUAGE] = lang
         }
     }
 
@@ -180,6 +212,7 @@ class SessionManager(private val context: Context) {
             preferences.remove(ACTIVE_NEGOCIO_ROL)
             preferences.remove(ACTIVE_NEGOCIO_CODIGO)
             preferences.remove(ACTIVE_NEGOCIO_MONEDA)
+            preferences.remove(ACTIVE_NEGOCIO_LOGO_URL)
         }
     }
 
@@ -201,6 +234,7 @@ class SessionManager(private val context: Context) {
                 preferences.remove(ACTIVE_NEGOCIO_ROL)
                 preferences.remove(ACTIVE_NEGOCIO_CODIGO)
                 preferences.remove(ACTIVE_NEGOCIO_MONEDA)
+                preferences.remove(ACTIVE_NEGOCIO_LOGO_URL)
             }
             return true
         }
@@ -217,6 +251,7 @@ class SessionManager(private val context: Context) {
             preferences.remove(ACTIVE_NEGOCIO_ROL)
             preferences.remove(ACTIVE_NEGOCIO_CODIGO)
             preferences.remove(ACTIVE_NEGOCIO_MONEDA)
+            preferences.remove(ACTIVE_NEGOCIO_LOGO_URL)
             // Se conservan REMEMBER_ME y SAVED_EMAIL para autocompletar el correo en el próximo login
         }
     }

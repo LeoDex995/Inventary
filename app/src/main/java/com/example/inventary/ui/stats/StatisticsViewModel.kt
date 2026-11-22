@@ -254,6 +254,31 @@ class StatisticsViewModel(
         )
     }
 
+    fun setSingleDay(utcDateMillis: Long) {
+        val start = utcDateMillisToLocalStartOfDay(utcDateMillis)
+        val end = utcDateMillisToLocalEndOfDay(utcDateMillis)
+        _dateFilter.value = DateRangeFilter(
+            period = ReportPeriod.DAY,
+            startMillis = start,
+            endMillis = end
+        )
+    }
+
+    fun setWeekRange(startUtcMillis: Long, endUtcMillis: Long) {
+        val localStart = utcDateMillisToLocalStartOfDay(startUtcMillis)
+        val localEnd = utcDateMillisToLocalEndOfDay(endUtcMillis)
+        val (safeStart, safeEnd) = if (localStart <= localEnd) {
+            Pair(localStart, localEnd)
+        } else {
+            Pair(utcDateMillisToLocalStartOfDay(endUtcMillis), utcDateMillisToLocalEndOfDay(startUtcMillis))
+        }
+        _dateFilter.value = DateRangeFilter(
+            period = ReportPeriod.WEEK,
+            startMillis = safeStart,
+            endMillis = safeEnd
+        )
+    }
+
     /**
      * Ajusta manualmente la fecha de inicio y fin a partir de timestamps UTC del DatePicker de Material 3
      */

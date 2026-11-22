@@ -18,13 +18,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import com.example.inventary.data.dao.MonedaDao
 import com.example.inventary.data.entity.Moneda
 import com.example.inventary.ui.components.CurrencyPickerDialog
+import com.example.inventary.ui.components.FullScreenLoadingOverlay
 import com.example.inventary.ui.theme.*
 import com.example.inventary.ui.util.detectDefaultCurrencyCode
 
@@ -38,6 +41,7 @@ fun BusinessOnboardingScreen(
 ) {
     val userBusinesses by viewModel.userBusinesses.collectAsStateWithLifecycle()
     val actionState by viewModel.actionState.collectAsStateWithLifecycle()
+    val busyMessage by viewModel.busyMessage.collectAsStateWithLifecycle()
     val monedasList by monedaDao.getAllMonedas().collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
@@ -342,9 +346,34 @@ fun BusinessOnboardingScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (!item.logo_url.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = item.logo_url,
+                                    contentDescription = "Logo",
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(RoundedCornerShape(12.dp)),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(46.dp)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = (item.nombre.firstOrNull() ?: 'N').uppercase().toString(),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = item.nombre,
@@ -427,6 +456,10 @@ fun BusinessOnboardingScreen(
                     Text("Unirme con Código de Invitación", style = MaterialTheme.typography.titleMedium)
                 }
             }
+        }
+
+        if (busyMessage != null) {
+            FullScreenLoadingOverlay(message = busyMessage!!)
         }
     }
 }

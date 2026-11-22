@@ -95,9 +95,9 @@ class InventoryViewModel(
 
             val matchesFilter = when (filter) {
                 ProductStockFilter.ALL -> true
-                ProductStockFilter.IN_STOCK -> item.stockTotal > 5
-                ProductStockFilter.LOW_STOCK -> item.stockTotal in 1..5
-                ProductStockFilter.OUT_OF_STOCK -> item.stockTotal == 0
+                ProductStockFilter.IN_STOCK -> !item.producto.controlar_stock || item.stockTotal > 5
+                ProductStockFilter.LOW_STOCK -> item.producto.controlar_stock && item.stockTotal in 1..5
+                ProductStockFilter.OUT_OF_STOCK -> item.producto.controlar_stock && item.stockTotal == 0
             }
 
             matchesQuery && matchesFilter
@@ -146,11 +146,11 @@ class InventoryViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val productosBajoStock: StateFlow<List<ProductoConStock>> = baseProductosConStock
-        .map { list -> list.filter { it.stockTotal in 1..5 } }
+        .map { list -> list.filter { it.producto.controlar_stock && it.stockTotal in 1..5 } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val productosAgotados: StateFlow<List<ProductoConStock>> = baseProductosConStock
-        .map { list -> list.filter { it.stockTotal == 0 } }
+        .map { list -> list.filter { it.producto.controlar_stock && it.stockTotal == 0 } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val valorTotalInventario: StateFlow<Double> = baseLotesConProducto
@@ -185,14 +185,16 @@ class InventoryViewModel(
         nombre: String,
         categoria: String,
         precioVenta: Double = 0.0,
+        tipoItem: String = "PRODUCTO",
+        controlarStock: Boolean = true,
         imageBytes: ByteArray? = null,
-        onSuccess: () -> Unit
+        onSuccess: (Long) -> Unit
     ) {
         viewModelScope.launch {
             _operationError.value = null
-            val result = repository.addProducto(codigoBarras, nombre, categoria, precioVenta, imageBytes)
-            result.onSuccess {
-                onSuccess()
+            val result = repository.addProducto(codigoBarras, nombre, categoria, precioVenta, tipoItem, controlarStock, imageBytes)
+            result.onSuccess { newId ->
+                onSuccess(newId)
             }.onFailure { e ->
                 _operationError.value = ErrorMessageParser.parse(e, "Error al guardar el producto")
             }
@@ -228,14 +230,14 @@ class InventoryViewModel(
     fun addLote(
         idProducto: Long,
         cantidad: Int,
-        costoUnitario: Double,
+        costoTotalLote: Double,
         fechaVencimiento: Long?,
         motivo: String,
         onSuccess: () -> Unit
     ) {
         viewModelScope.launch {
             _operationError.value = null
-            val result = repository.addLote(idProducto, cantidad, costoUnitario, fechaVencimiento, motivo)
+            val result = repository.addLote(idProducto, cantidad, costoTotalLote, fechaVencimiento, motivo)
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
@@ -244,10 +246,19 @@ class InventoryViewModel(
         }
     }
 
-    fun updateProducto(idProducto: Long, codigoBarras: String, nombre: String, categoria: String, precioVenta: Double = 0.0, onSuccess: () -> Unit) {
+    fun updateProducto(
+        idProducto: Long,
+        codigoBarras: String,
+        nombre: String,
+        categoria: String,
+        precioVenta: Double = 0.0,
+        tipoItem: String = "PRODUCTO",
+        controlarStock: Boolean = true,
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             _operationError.value = null
-            val result = repository.updateProducto(idProducto, codigoBarras, nombre, categoria, precioVenta)
+            val result = repository.updateProducto(idProducto, codigoBarras, nombre, categoria, precioVenta, tipoItem, controlarStock)
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->
@@ -272,10 +283,17 @@ class InventoryViewModel(
         }
     }
 
-    fun updateLote(idLote: Long, cantidadActual: Int, costoUnitario: Double, fechaVencimiento: Long?, motivo: String, onSuccess: () -> Unit) {
+    fun updateLote(
+        idLote: Long,
+        cantidadActual: Int,
+        costoTotalLote: Double,
+        fechaVencimiento: Long?,
+        motivo: String,
+        onSuccess: () -> Unit
+    ) {
         viewModelScope.launch {
             _operationError.value = null
-            val result = repository.updateLote(idLote, cantidadActual, costoUnitario, fechaVencimiento, motivo)
+            val result = repository.updateLote(idLote, cantidadActual, costoTotalLote, fechaVencimiento, motivo)
             result.onSuccess {
                 onSuccess()
             }.onFailure { e ->

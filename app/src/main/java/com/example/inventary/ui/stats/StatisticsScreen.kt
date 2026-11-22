@@ -57,71 +57,185 @@ fun StatisticsScreen(
     var tempStartMillis by rememberSaveable { mutableLongStateOf(uiState.filter.startMillis) }
 
     if (showStartDatePicker) {
-        val startPickerState = rememberDatePickerState(
-            initialSelectedDateMillis = uiState.filter.startMillis
-        )
-        DatePickerDialog(
-            onDismissRequest = { showStartDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        tempStartMillis = startPickerState.selectedDateMillis ?: uiState.filter.startMillis
-                        showStartDatePicker = false
-                        showEndDatePicker = true
+        if (uiState.filter.period == ReportPeriod.DAY) {
+            val dayPickerState = rememberDatePickerState(
+                initialSelectedDateMillis = uiState.filter.startMillis
+            )
+            DatePickerDialog(
+                onDismissRequest = { showStartDatePicker = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val selected = dayPickerState.selectedDateMillis ?: uiState.filter.startMillis
+                            viewModel.setSingleDay(selected)
+                            showStartDatePicker = false
+                        }
+                    ) {
+                        Text("Aceptar")
                     }
-                ) {
-                    Text("Siguiente (Fecha Fin)")
+                },
+                dismissButton = {
+                    TextButton(onClick = { showStartDatePicker = false }) {
+                        Text("Cancelar")
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showStartDatePicker = false }) {
-                    Text("Cancelar")
+            ) {
+                Column {
+                    Text(
+                        text = "Selecciona el Día del Reporte",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    )
+                    DatePicker(state = dayPickerState)
                 }
             }
-        ) {
-            Column {
-                Text(
-                    text = "Paso 1: Selecciona la Fecha de Inicio",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                )
-                DatePicker(state = startPickerState)
+        } else if (uiState.filter.period == ReportPeriod.WEEK) {
+            val anchorPickerState = rememberDatePickerState(
+                initialSelectedDateMillis = uiState.filter.startMillis
+            )
+            DatePickerDialog(
+                onDismissRequest = { showStartDatePicker = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            tempStartMillis = anchorPickerState.selectedDateMillis ?: uiState.filter.startMillis
+                            showStartDatePicker = false
+                            showEndDatePicker = true
+                        }
+                    ) {
+                        Text("Siguiente (Completar Semana)")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showStartDatePicker = false }) {
+                        Text("Cancelar")
+                    }
+                }
+            ) {
+                Column {
+                    Text(
+                        text = "Paso 1: Selecciona un día ancla para la semana",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    )
+                    DatePicker(state = anchorPickerState)
+                }
+            }
+        } else {
+            val startPickerState = rememberDatePickerState(
+                initialSelectedDateMillis = uiState.filter.startMillis
+            )
+            DatePickerDialog(
+                onDismissRequest = { showStartDatePicker = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            tempStartMillis = startPickerState.selectedDateMillis ?: uiState.filter.startMillis
+                            showStartDatePicker = false
+                            showEndDatePicker = true
+                        }
+                    ) {
+                        Text("Siguiente (Fecha Fin)")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showStartDatePicker = false }) {
+                        Text("Cancelar")
+                    }
+                }
+            ) {
+                Column {
+                    Text(
+                        text = "Paso 1: Selecciona la Fecha de Inicio",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    )
+                    DatePicker(state = startPickerState)
+                }
             }
         }
     }
 
     if (showEndDatePicker) {
-        val endPickerState = rememberDatePickerState(
-            initialSelectedDateMillis = uiState.filter.endMillis
-        )
-        DatePickerDialog(
-            onDismissRequest = { showEndDatePicker = false },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val endMillis = endPickerState.selectedDateMillis ?: uiState.filter.endMillis
-                        viewModel.setCustomDateRange(tempStartMillis, endMillis)
-                        showEndDatePicker = false
+        if (uiState.filter.period == ReportPeriod.WEEK) {
+            val anchorDateStr = shortDateFormat.format(Date(tempStartMillis))
+            val prevWeekStartStr = shortDateFormat.format(Date(tempStartMillis - 6 * 86400000L))
+            val nextWeekEndStr = shortDateFormat.format(Date(tempStartMillis + 6 * 86400000L))
+
+            AlertDialog(
+                onDismissRequest = { showEndDatePicker = false },
+                icon = { Icon(Icons.Filled.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+                title = { Text("Paso 2: Completar Semana (7 días)") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "Día ancla seleccionado: $anchorDateStr\nElige el rango de 7 días que deseas analizar:",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        OutlinedButton(
+                            onClick = {
+                                viewModel.setWeekRange(tempStartMillis - 6 * 86400000L, tempStartMillis)
+                                showEndDatePicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Semana hacia atrás: $prevWeekStartStr al $anchorDateStr")
+                        }
+                        Button(
+                            onClick = {
+                                viewModel.setWeekRange(tempStartMillis, tempStartMillis + 6 * 86400000L)
+                                showEndDatePicker = false
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Text("Semana hacia adelante: $anchorDateStr al $nextWeekEndStr")
+                        }
                     }
-                ) {
-                    Text("Aplicar Rango")
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { showEndDatePicker = false }) {
+                        Text("Cancelar")
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEndDatePicker = false }) {
-                    Text("Cancelar")
+            )
+        } else {
+            val endPickerState = rememberDatePickerState(
+                initialSelectedDateMillis = uiState.filter.endMillis
+            )
+            DatePickerDialog(
+                onDismissRequest = { showEndDatePicker = false },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            val endMillis = endPickerState.selectedDateMillis ?: uiState.filter.endMillis
+                            viewModel.setCustomDateRange(tempStartMillis, endMillis)
+                            showEndDatePicker = false
+                        }
+                    ) {
+                        Text("Aplicar Rango")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showEndDatePicker = false }) {
+                        Text("Cancelar")
+                    }
                 }
-            }
-        ) {
-            Column {
-                Text(
-                    text = "Paso 2: Selecciona la Fecha de Fin",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
-                )
-                DatePicker(state = endPickerState)
+            ) {
+                Column {
+                    Text(
+                        text = "Paso 2: Selecciona la Fecha de Fin",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
+                    )
+                    DatePicker(state = endPickerState)
+                }
             }
         }
     }
@@ -261,8 +375,14 @@ fun StatisticsScreen(
 
             // 2. KPIs Financieros y Operativos
             item {
+                val cantidadPerdidas = remember(uiState.salidasCombinadas) {
+                    uiState.salidasCombinadas.count { it.tipo == TipoSalidaItem.MERMA || it.tipo == TipoSalidaItem.ELIMINACION_LOTE }
+                }
+
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ReportKpiCard(
@@ -272,7 +392,9 @@ fun StatisticsScreen(
                         icon = Icons.Filled.PointOfSale,
                         iconColor = MaterialTheme.colorScheme.primary,
                         iconBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                     ReportKpiCard(
                         title = "Costo FEFO",
@@ -281,14 +403,18 @@ fun StatisticsScreen(
                         icon = Icons.Filled.Inventory,
                         iconColor = AmberTertiaryLight,
                         iconBg = AmberTertiaryContainerLight.copy(alpha = 0.6f),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Max),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     ReportKpiCard(
@@ -298,16 +424,20 @@ fun StatisticsScreen(
                         icon = Icons.Filled.Outbox,
                         iconColor = TealSecondaryLight,
                         iconBg = TealSecondaryContainerLight.copy(alpha = 0.6f),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                     ReportKpiCard(
                         title = "Gastos y Pérdidas",
                         value = currencyFormat.format(uiState.totalEgresosYPerdidas),
-                        subtitle = "Gastos: ${currencyFormat.format(uiState.totalGastosOperativos)} · Pérd.: ${currencyFormat.format(uiState.costoMermas + uiState.costoLotesEliminados)}",
+                        subtitle = "${uiState.cantidadGastos} gastos · $cantidadPerdidas pérd.",
                         icon = Icons.Filled.MoneyOff,
                         iconColor = MaterialTheme.colorScheme.error,
                         iconBg = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
                     )
                 }
 
@@ -617,7 +747,9 @@ private fun ReportKpiCard(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

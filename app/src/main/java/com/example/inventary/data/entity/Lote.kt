@@ -35,6 +35,7 @@ data class Lote(
     val id_producto: Long,
     val cantidad_inicial: Int,
     val cantidad_actual: Int,
+    val costo_total_lote: Double = 0.0,
     val costo_unitario: Double,
     val fecha_adquisicion: Long, // timestamp
     val fecha_vencimiento: Long?, // timestamp (regla FEFO)

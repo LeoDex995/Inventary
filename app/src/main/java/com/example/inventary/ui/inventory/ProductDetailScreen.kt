@@ -161,11 +161,26 @@ fun ProductDetailScreen(
                                         style = MaterialTheme.typography.headlineSmall,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    SuggestionChip(
-                                        onClick = {},
-                                        label = { Text(productoConStock.producto.categoria) },
-                                        icon = { Icon(Icons.Filled.Category, contentDescription = null, modifier = Modifier.size(16.dp)) }
-                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        SuggestionChip(
+                                            onClick = {},
+                                            label = { Text(productoConStock.producto.categoria) },
+                                            icon = { Icon(Icons.Filled.Category, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                        )
+                                        if (productoConStock.producto.tipo_item == "SERVICIO") {
+                                            SuggestionChip(
+                                                onClick = {},
+                                                label = { Text("Servicio") },
+                                                icon = { Icon(Icons.Filled.DesignServices, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                            )
+                                        } else if (!productoConStock.producto.controlar_stock) {
+                                            SuggestionChip(
+                                                onClick = {},
+                                                label = { Text("Sin control de stock") },
+                                                icon = { Icon(Icons.Filled.AllInclusive, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                            )
+                                        }
+                                    }
                                 }
                             }
 
@@ -174,35 +189,73 @@ fun ProductDetailScreen(
                             Spacer(modifier = Modifier.height(16.dp))
 
                             // Badge de Stock
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(stockBg)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = if (stock > 0) Icons.Filled.CheckCircle else Icons.Filled.Error,
-                                        contentDescription = null,
-                                        tint = stockColor
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
+                            if (productoConStock.producto.controlar_stock) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(stockBg)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = if (stock > 0) Icons.Filled.CheckCircle else Icons.Filled.Error,
+                                            contentDescription = null,
+                                            tint = stockColor
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = stockLabel,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = stockColor
+                                        )
+                                    }
                                     Text(
-                                        text = stockLabel,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        text = "$stock unidades",
+                                        style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = stockColor
                                     )
                                 }
-                                Text(
-                                    text = "$stock unidades",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = stockColor
-                                )
+                            } else {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (productoConStock.producto.tipo_item == "SERVICIO")
+                                                MaterialTheme.colorScheme.tertiaryContainer
+                                            else
+                                                MaterialTheme.colorScheme.secondaryContainer
+                                        )
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            imageVector = if (productoConStock.producto.tipo_item == "SERVICIO") Icons.Filled.DesignServices else Icons.Filled.AllInclusive,
+                                            contentDescription = null,
+                                            tint = if (productoConStock.producto.tipo_item == "SERVICIO") MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = if (productoConStock.producto.tipo_item == "SERVICIO") "Servicio Activo" else "Sin Control de Stock",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (productoConStock.producto.tipo_item == "SERVICIO") MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                        )
+                                    }
+                                    Text(
+                                        text = "Ilimitado",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (productoConStock.producto.tipo_item == "SERVICIO") MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                }
                             }
 
                             Spacer(modifier = Modifier.height(14.dp))

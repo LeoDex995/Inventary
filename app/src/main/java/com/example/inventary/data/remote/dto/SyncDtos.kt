@@ -10,6 +10,8 @@ data class ProductoDto(
     val nombre: String,
     val categoria: String = "General",
     val precio_venta: Double = 0.0,
+    val tipo_item: String = "PRODUCTO",
+    val controlar_stock: Boolean = true,
     val imagen_url: String? = null,
     val activo: Boolean = true,
     val creado_por: String? = null
@@ -22,6 +24,7 @@ data class LoteDto(
     val producto_id: String,
     val cantidad_inicial: Int,
     val cantidad_actual: Int,
+    val costo_total_lote: Double = 0.0,
     val costo_unitario: Double = 0.0,
     val fecha_adquisicion: Long,
     val fecha_vencimiento: Long? = null,

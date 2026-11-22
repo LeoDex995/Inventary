@@ -59,7 +59,7 @@ fun HomeScreen(
     val hasCritical = productosAgotados.isNotEmpty() || lotesPorVencer.any { it.lote.fecha_vencimiento != null && it.lote.fecha_vencimiento!! < now }
 
     val currency = LocalCurrency.current
-    val dateFormat = SimpleDateFormat("EEEE, d 'de' MMMM", Locale.forLanguageTag("es-ES"))
+    val dateFormat = SimpleDateFormat("EEEE, d MMMM", Locale.getDefault())
     val todayFormatted = dateFormat.format(Date()).replaceFirstChar { it.uppercase() }
 
     Scaffold(

@@ -5,7 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Bundle
 import android.widget.Toast
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -74,7 +74,7 @@ import com.example.inventary.ui.util.LocalCurrency
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -272,13 +272,20 @@ class MainActivity : ComponentActivity() {
                     val context = LocalContext.current
                     val currentBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = currentBackStackEntry?.destination?.route
-                    val isAuthScreen = currentRoute in listOf("login", "register", "business_onboarding", null)
+                    val isAuthScreen = currentRoute in listOf("login", "register", "business_onboarding")
                     val showBottomBar = currentRoute in listOf("home", "inventory", "lotes", "sales")
                     val sharedInventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                     val sharedSalesViewModel: SalesViewModel = viewModel(factory = salesFactory)
                     val sharedBusinessViewModel: BusinessViewModel = viewModel(factory = businessFactory)
                     val activeNegocioRol by sessionManager.activeNegocioRol.collectAsState(initial = null)
+                    val activeNegocioLogoUrl by sessionManager.activeNegocioLogoUrl.collectAsState(initial = null)
                     val canModifyStock = activeNegocioRol?.uppercase() != "VISITANTE"
+
+                    LaunchedEffect(currentRoute) {
+                        if (drawerState.isOpen) {
+                            drawerState.close()
+                        }
+                    }
 
                     val navigateTab: (String) -> Unit = { route ->
                         if (currentRoute != route) {
@@ -311,7 +318,9 @@ class MainActivity : ComponentActivity() {
                                 val activeNegocioRol by sessionManager.activeNegocioRol.collectAsState(initial = null)
                                 val activeNegocioCodigo by sessionManager.activeNegocioCodigo.collectAsState(initial = null)
 
-                                ModalDrawerSheet {
+                                ModalDrawerSheet(
+                                    modifier = Modifier.verticalScroll(rememberScrollState())
+                                ) {
                                     Spacer(Modifier.height(16.dp))
                                     Row(
                                         modifier = Modifier
@@ -388,12 +397,23 @@ class MainActivity : ComponentActivity() {
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         modifier = Modifier.weight(1f, fill = false)
                                                     ) {
-                                                        Icon(
-                                                            Icons.Filled.Storefront,
-                                                            contentDescription = null,
-                                                            modifier = Modifier.size(18.dp),
-                                                            tint = MaterialTheme.colorScheme.primary
-                                                        )
+                                                        if (!activeNegocioLogoUrl.isNullOrBlank()) {
+                                                            AsyncImage(
+                                                                model = activeNegocioLogoUrl,
+                                                                contentDescription = "Logo",
+                                                                modifier = Modifier
+                                                                    .size(24.dp)
+                                                                    .clip(RoundedCornerShape(6.dp)),
+                                                                contentScale = ContentScale.Crop
+                                                            )
+                                                        } else {
+                                                            Icon(
+                                                                Icons.Filled.Storefront,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(18.dp),
+                                                                tint = MaterialTheme.colorScheme.primary
+                                                            )
+                                                        }
                                                         Spacer(Modifier.width(8.dp))
                                                         Text(
                                                             text = activeNegocioNombre ?: "",
@@ -575,11 +595,14 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             } else {
-                                ModalDrawerSheet { }
+                                ModalDrawerSheet(
+                                    modifier = Modifier.verticalScroll(rememberScrollState())
+                                ) { }
                             }
                         }
                     ) {
                         Scaffold(
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
                             bottomBar = {
                                 if (showBottomBar) {
                                     NavigationBar {
@@ -614,7 +637,7 @@ class MainActivity : ComponentActivity() {
                             NavHost(
                                 navController = navController,
                                 startDestination = initialStartDestination!!,
-                                modifier = Modifier.padding(innerPadding)
+                                modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())
                             ) {
                                 composable("login") {
                                     val authViewModel: AuthViewModel = viewModel(factory = authFactory)
@@ -790,12 +813,24 @@ class MainActivity : ComponentActivity() {
                                         viewModel = sharedInventoryViewModel,
                                         scannedBarcode = scannedBarcode,
                                         onNavigateToScanner = { navController.navigate("scanner/add_product") },
-                                        onNavigateBack = { navController.popBackStack() }
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onNavigateToAddLote = { newId ->
+                                            navController.popBackStack()
+                                            navController.navigate("add_lote?productoId=$newId")
+                                        }
                                     )
                                 }
-                                composable("add_lote") {
+                                composable(
+                                    route = "add_lote?productoId={productoId}",
+                                    arguments = listOf(androidx.navigation.navArgument("productoId") {
+                                        type = androidx.navigation.NavType.LongType
+                                        defaultValue = -1L
+                                    })
+                                ) { backStackEntry ->
+                                    val prodId = backStackEntry.arguments?.getLong("productoId")?.takeIf { it != -1L }
                                     AddLoteScreen(
                                         viewModel = sharedInventoryViewModel,
+                                        preselectedProductoId = prodId,
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
@@ -897,14 +932,14 @@ class MainActivity : ComponentActivity() {
                                 composable("settings") {
                                     SettingsScreen(
                                         sessionManager = sessionManager,
-                                        syncRepository = syncRepository,
-                                        monedaDao = database.monedaDao(),
                                         onNavigateBack = { navController.popBackStack() }
                                     )
                                 }
                                 composable("team_business") {
                                     TeamBusinessScreen(
                                         businessViewModel = sharedBusinessViewModel,
+                                        syncRepository = syncRepository,
+                                        monedaDao = database.monedaDao(),
                                         currentUserId = loggedInSupabaseUid,
                                         onNavigateBack = { navController.popBackStack() },
                                         onBusinessDeletedOrLeft = {

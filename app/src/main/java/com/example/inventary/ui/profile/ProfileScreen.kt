@@ -293,16 +293,19 @@ fun ProfileScreen(
                 .navigationBarsPadding()
         ) {
             // Contenedor de Portada Superior (16:9)
+            val isDarkProfile = androidx.compose.foundation.isSystemInDarkTheme()
+            val coverDefaultColors = if (isDarkProfile) {
+                listOf(androidx.compose.ui.graphics.Color(0xFF0F172A), androidx.compose.ui.graphics.Color(0xFF1E3A8A), androidx.compose.ui.graphics.Color(0xFF115E59))
+            } else {
+                listOf(androidx.compose.ui.graphics.Color(0xFF1E40AF), androidx.compose.ui.graphics.Color(0xFF3B82F6), androidx.compose.ui.graphics.Color(0xFF0D9488))
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(160.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.tertiary
-                            )
+                            colors = coverDefaultColors
                         )
                     )
                     .clickable {

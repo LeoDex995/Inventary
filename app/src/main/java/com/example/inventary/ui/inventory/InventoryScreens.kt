@@ -197,6 +197,8 @@ fun InventoryScreen(
                 items(productos, key = { it.producto.id_producto }) { item ->
                     val stock = item.stockTotal
                     val (badgeBg, badgeColor, badgeLabel) = when {
+                        item.producto.tipo_item == "SERVICIO" -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, "Servicio")
+                        !item.producto.controlar_stock -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, "Sin stock")
                         stock > 5 -> Triple(StockGoodBg, StockGood, "$stock uds")
                         stock in 1..5 -> Triple(StockLowBg, StockLow, "$stock uds")
                         else -> Triple(StockEmptyBg, StockEmpty, "Agotado")
@@ -269,12 +271,16 @@ fun AddProductScreen(
     viewModel: InventoryViewModel,
     scannedBarcode: String? = null,
     onNavigateToScanner: () -> Unit,
+    onNavigateToAddLote: (Long) -> Unit = {},
     onNavigateBack: () -> Unit
 ) {
     var nombre by rememberSaveable { mutableStateOf("") }
     var categoria by rememberSaveable { mutableStateOf("") }
     var codigoBarras by rememberSaveable { mutableStateOf("") }
     var precioVenta by rememberSaveable { mutableStateOf("") }
+    var tipoItem by rememberSaveable { mutableStateOf("PRODUCTO") }
+    var controlarStock by rememberSaveable { mutableStateOf(true) }
+    var agregarStockInicial by rememberSaveable { mutableStateOf(false) }
     var imageBytes by remember { mutableStateOf<ByteArray?>(null) }
     var imagePreviewUri by remember { mutableStateOf<Uri?>(null) }
     val operationError by viewModel.operationError.collectAsStateWithLifecycle()
@@ -363,11 +369,94 @@ fun AddProductScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Ingresa la información básica del producto",
+                text = "Ingresa la información básica del producto o servicio",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.Start)
             )
+
+            // Selector Tipo de Ítem: Producto vs Servicio
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilterChip(
+                    selected = tipoItem == "PRODUCTO",
+                    onClick = {
+                        tipoItem = "PRODUCTO"
+                        controlarStock = true
+                    },
+                    label = { Text("Producto Físico") },
+                    leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+                FilterChip(
+                    selected = tipoItem == "SERVICIO",
+                    onClick = {
+                        tipoItem = "SERVICIO"
+                        controlarStock = false
+                        agregarStockInicial = false
+                    },
+                    label = { Text("Servicio / Intangible") },
+                    leadingIcon = { Icon(Icons.Filled.DesignServices, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+
+            if (tipoItem == "PRODUCTO") {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Controlar inventario y lotes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Monitorea stock, compras y vencimientos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Switch(
+                                checked = controlarStock,
+                                onCheckedChange = {
+                                    controlarStock = it
+                                    if (!it) agregarStockInicial = false
+                                }
+                            )
+                        }
+
+                        if (controlarStock) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            HorizontalDivider()
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { agregarStockInicial = !agregarStockInicial }
+                                    .padding(vertical = 4.dp)
+                            ) {
+                                Checkbox(
+                                    checked = agregarStockInicial,
+                                    onCheckedChange = { agregarStockInicial = it }
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Agregar stock inicial (Lote #1) al guardar",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+                }
+            }
 
             // Selector opcional de foto de producto
             Surface(
@@ -510,13 +599,13 @@ fun AddProductScreen(
             OutlinedTextField(
                 value = precioVenta,
                 onValueChange = { precioVenta = it },
-                label = { Text("Precio de Venta Sugerido (${currency.simbolo}) *") },
+                label = { Text(if (tipoItem == "SERVICIO") "Precio Sugerido (${currency.simbolo})" else "Precio de Venta Sugerido (${currency.simbolo}) *") },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(12.dp),
-                supportingText = { Text("Precio unitario para venta al público (POS)") }
+                supportingText = { Text(if (tipoItem == "SERVICIO") "Opcional (dejar vacío o 0 para fijar precio en cada venta)" else "Precio unitario para venta al público (POS)") }
             )
 
             OutlinedTextField(
@@ -538,20 +627,38 @@ fun AddProductScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            val pVenta = precioVenta.toDoubleOrNull()
+            val pVenta = precioVenta.toDoubleOrNull() ?: 0.0
+            val isFormValid = nombre.isNotBlank() && categoria.isNotBlank() && (tipoItem == "SERVICIO" || (precioVenta.toDoubleOrNull() != null && pVenta >= 0.0))
             Button(
                 onClick = {
-                    viewModel.addProducto(codigoBarras, nombre, categoria, pVenta ?: 0.0, imageBytes = imageBytes, onSuccess = onNavigateBack)
+                    viewModel.addProducto(
+                        codigoBarras = codigoBarras,
+                        nombre = nombre,
+                        categoria = categoria,
+                        precioVenta = pVenta,
+                        tipoItem = tipoItem,
+                        controlarStock = if (tipoItem == "SERVICIO") false else controlarStock,
+                        imageBytes = imageBytes
+                    ) { newId ->
+                        if (tipoItem == "PRODUCTO" && controlarStock && agregarStockInicial) {
+                            onNavigateToAddLote(newId)
+                        } else {
+                            onNavigateBack()
+                        }
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = nombre.isNotBlank() && categoria.isNotBlank() && pVenta != null && pVenta >= 0.0
+                enabled = isFormValid
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Guardar Producto", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    text = if (tipoItem == "PRODUCTO" && controlarStock && agregarStockInicial) "Continuar a Lote #1" else "Guardar Producto",
+                    style = MaterialTheme.typography.titleMedium
+                )
             }
         }
     }
@@ -561,6 +668,7 @@ fun AddProductScreen(
 @Composable
 fun AddLoteScreen(
     viewModel: InventoryViewModel,
+    preselectedProductoId: Long? = null,
     onNavigateBack: () -> Unit
 ) {
     val productos by viewModel.baseProductosConStock.collectAsStateWithLifecycle()
@@ -576,8 +684,18 @@ fun AddLoteScreen(
     var productoQuery by rememberSaveable { mutableStateOf("") }
     var selectedProducto by remember { mutableStateOf<Producto?>(null) }
 
+    LaunchedEffect(preselectedProductoId, productos) {
+        if (preselectedProductoId != null && selectedProducto == null && productos.isNotEmpty()) {
+            val found = productos.find { it.producto.id_producto == preselectedProductoId }
+            if (found != null && found.producto.controlar_stock) {
+                selectedProducto = found.producto
+                productoQuery = found.producto.nombre
+            }
+        }
+    }
+
     var cantidad by rememberSaveable { mutableStateOf("") }
-    var costoUnitario by rememberSaveable { mutableStateOf("") }
+    var costoTotalLote by rememberSaveable { mutableStateOf("") }
     var motivo by rememberSaveable { mutableStateOf("Compra inicial / Abastecimiento") }
 
     // Estado del selector de fecha de vencimiento (M3 DatePicker en UTC)
@@ -593,8 +711,8 @@ fun AddLoteScreen(
     }
 
     val qty = cantidad.toIntOrNull() ?: 0
-    val cost = costoUnitario.toDoubleOrNull() ?: 0.0
-    val totalInversion = qty * cost
+    val totalCost = costoTotalLote.toDoubleOrNull() ?: 0.0
+    val unitCostCalculated = if (qty > 0) totalCost / qty else 0.0
 
     val normalizedQuery = remember(productoQuery) {
         Normalizer.normalize(productoQuery.trim(), Normalizer.Form.NFD)
@@ -602,8 +720,9 @@ fun AddLoteScreen(
             .lowercase()
     }
     val filteredProducts = remember(productos, normalizedQuery) {
+        val stockControlled = productos.filter { it.producto.controlar_stock }
         if (normalizedQuery.length >= 3) {
-            productos.filter { item ->
+            stockControlled.filter { item ->
                 val normNombre = Normalizer.normalize(item.producto.nombre, Normalizer.Form.NFD)
                     .replace("\\p{InCombiningDiacriticalMarks}+".toRegex(), "")
                     .lowercase()
@@ -780,9 +899,9 @@ fun AddLoteScreen(
                     leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) }
                 )
                 OutlinedTextField(
-                    value = costoUnitario,
-                    onValueChange = { costoUnitario = it },
-                    label = { Text("Costo Unit. (${currency.simbolo}) *") },
+                    value = costoTotalLote,
+                    onValueChange = { costoTotalLote = it },
+                    label = { Text("Costo Total Lote (${currency.simbolo}) *") },
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     shape = RoundedCornerShape(12.dp),
@@ -844,7 +963,7 @@ fun AddLoteScreen(
                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) }
             )
 
-            // Tarjeta de Cálculo Dinámico de Inversión
+            // Tarjeta de Cálculo Dinámico de Costo Unitario e Inversión
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -861,18 +980,18 @@ fun AddLoteScreen(
                 ) {
                     Column {
                         Text(
-                            text = "Inversión Estimada del Lote",
+                            text = "Costo Unitario Calculado",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                         Text(
-                            text = "${qty} uds × ${formatMoney(cost, currency)}",
+                            text = if (qty > 0) "${formatMoney(unitCostCalculated, currency)} por unidad ($qty uds)" else "Ingresa cantidad y costo total",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        text = formatMoney(totalInversion, currency),
+                        text = formatMoney(totalCost, currency),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.primary
@@ -888,7 +1007,7 @@ fun AddLoteScreen(
                     viewModel.addLote(
                         idProducto = prodId,
                         cantidad = qty,
-                        costoUnitario = cost,
+                        costoTotalLote = totalCost,
                         fechaVencimiento = selectedFechaVencimiento,
                         motivo = motivo,
                         onSuccess = onNavigateBack
@@ -898,7 +1017,7 @@ fun AddLoteScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = selectedProducto != null && qty > 0 && cost >= 0.0
+                enabled = selectedProducto != null && qty > 0 && totalCost >= 0.0
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

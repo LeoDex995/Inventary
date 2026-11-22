@@ -56,6 +56,8 @@ class InventoryRepository(
         nombre: String,
         categoria: String,
         precioVenta: Double = 0.0,
+        tipoItem: String = "PRODUCTO",
+        controlarStock: Boolean = true,
         imageBytes: ByteArray? = null
     ): Result<Long> {
         return runCatching {
@@ -79,6 +81,8 @@ class InventoryRepository(
                 nombre = nombre.trim(),
                 categoria = categoria.trim(),
                 precio_venta = precioVenta,
+                tipo_item = tipoItem,
+                controlar_stock = if (tipoItem == "SERVICIO") false else controlarStock,
                 ruta_imagen = null,
                 imagen_url = null,
                 activo = true,
@@ -154,7 +158,9 @@ class InventoryRepository(
         codigoBarras: String,
         nombre: String,
         categoria: String,
-        precioVenta: Double = 0.0
+        precioVenta: Double = 0.0,
+        tipoItem: String = "PRODUCTO",
+        controlarStock: Boolean = true
     ): Result<Unit> {
         return runCatching {
             val existing = productoDao.getProductoById(idProducto)
@@ -169,11 +175,14 @@ class InventoryRepository(
             }
 
             val now = System.currentTimeMillis()
+            val effectiveControlarStock = if (tipoItem == "SERVICIO") false else controlarStock
             val updated = existing.copy(
                 codigo_barras = cleanBarcode,
                 nombre = nombre.trim(),
                 categoria = categoria.trim(),
                 precio_venta = precioVenta,
+                tipo_item = tipoItem,
+                controlar_stock = effectiveControlarStock,
                 updated_at = now,
                 sync_status = "PENDING_SYNC"
             )
@@ -199,11 +208,12 @@ class InventoryRepository(
 
     /**
      * Registra un nuevo lote y genera su correspondiente movimiento de ENTRADA en una transacción atómica.
+     * LOT-01: Almacena costo_total_lote y deriva costo_unitario automáticamente.
      */
     suspend fun addLote(
         idProducto: Long,
         cantidad: Int,
-        costoUnitario: Double,
+        costoTotalLote: Double,
         fechaVencimiento: Long?,
         motivoIngreso: String
     ): Result<Long> {
@@ -212,6 +222,8 @@ class InventoryRepository(
                 ?: throw IllegalStateException("No hay un negocio activo seleccionado")
             val userId = sessionManager.loggedInUserId.first()
                 ?: throw IllegalStateException("No hay sesión de usuario activa")
+
+            val costoUnitario = if (cantidad > 0) Math.round((costoTotalLote / cantidad) * 100.0) / 100.0 else 0.0
 
             val result = database.withTransaction {
                 val now = System.currentTimeMillis()
@@ -223,6 +235,7 @@ class InventoryRepository(
                     cantidad_inicial = cantidad,
                     cantidad_actual = cantidad,
                     costo_unitario = costoUnitario,
+                    costo_total_lote = costoTotalLote,
                     fecha_adquisicion = now,
                     fecha_vencimiento = fechaVencimiento,
                     motivo_ingreso = motivoIngreso.trim(),
@@ -258,11 +271,12 @@ class InventoryRepository(
 
     /**
      * Modifica el lote y genera el movimiento de ajuste (ENTRADA o SALIDA) en una transacción atómica.
+     * LOT-01: Almacena costo_total_lote y ajusta costo_unitario.
      */
     suspend fun updateLote(
         idLote: Long,
         cantidadActual: Int,
-        costoUnitario: Double,
+        costoTotalLote: Double,
         fechaVencimiento: Long?,
         motivoAjuste: String
     ): Result<Unit> {
@@ -312,9 +326,16 @@ class InventoryRepository(
                     mov = m.copy(id_movimiento = movId)
                 }
 
+                val unitCost = if (existing.cantidad_inicial > 0) {
+                    Math.round((costoTotalLote / existing.cantidad_inicial) * 100.0) / 100.0
+                } else {
+                    existing.costo_unitario
+                }
+
                 val updated = existing.copy(
                     cantidad_actual = cantidadActual,
-                    costo_unitario = costoUnitario,
+                    costo_unitario = unitCost,
+                    costo_total_lote = costoTotalLote,
                     fecha_vencimiento = fechaVencimiento,
                     motivo_ingreso = motivoAjuste.trim(),
                     updated_at = now,

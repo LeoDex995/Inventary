@@ -41,7 +41,7 @@ fun EditLoteScreen(
     }
 
     var cantidad by rememberSaveable { mutableStateOf(loteConProducto?.lote?.cantidad_actual?.toString() ?: "") }
-    var costoUnitario by rememberSaveable { mutableStateOf(loteConProducto?.lote?.costo_unitario?.toString() ?: "") }
+    var costoTotalLote by rememberSaveable { mutableStateOf(loteConProducto?.lote?.costo_total_lote?.toString() ?: "") }
     var motivo by rememberSaveable { mutableStateOf(loteConProducto?.lote?.motivo_ingreso ?: "") }
     var selectedFechaVencimiento by rememberSaveable { mutableStateOf<Long?>(loteConProducto?.lote?.fecha_vencimiento) }
 
@@ -60,15 +60,17 @@ fun EditLoteScreen(
     LaunchedEffect(loteConProducto) {
         if (loteConProducto != null && cantidad.isEmpty()) {
             cantidad = loteConProducto.lote.cantidad_actual.toString()
-            costoUnitario = loteConProducto.lote.costo_unitario.toString()
+            costoTotalLote = loteConProducto.lote.costo_total_lote.toString()
             motivo = loteConProducto.lote.motivo_ingreso
             selectedFechaVencimiento = loteConProducto.lote.fecha_vencimiento
         }
     }
 
     val qty = cantidad.toIntOrNull() ?: 0
-    val cost = costoUnitario.toDoubleOrNull() ?: 0.0
-    val totalInversion = qty * cost
+    val totalCost = costoTotalLote.toDoubleOrNull() ?: 0.0
+    val initQty = loteConProducto?.lote?.cantidad_inicial ?: qty
+    val unitCostCalculated = if (initQty > 0) totalCost / initQty else 0.0
+    val valorEnStock = qty * unitCostCalculated
 
     if (showDatePicker) {
         DatePickerDialog(
@@ -179,9 +181,9 @@ fun EditLoteScreen(
                 )
 
                 OutlinedTextField(
-                    value = costoUnitario,
-                    onValueChange = { costoUnitario = it },
-                    label = { Text("Costo Unit. (${currency.simbolo}) *") },
+                    value = costoTotalLote,
+                    onValueChange = { costoTotalLote = it },
+                    label = { Text("Costo Total Lote (${currency.simbolo}) *") },
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
@@ -262,18 +264,18 @@ fun EditLoteScreen(
                 ) {
                     Column {
                         Text(
-                            text = "Valor Total del Lote en Stock",
+                            text = "Costo Unitario Calculado",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                         Text(
-                            text = "${qty} uds disponibles",
+                            text = "${formatMoney(unitCostCalculated, currency)}/u • ${qty} uds en stock",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Text(
-                        text = formatMoney(totalInversion, currency),
+                        text = formatMoney(valorEnStock, currency),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.secondary
@@ -288,7 +290,7 @@ fun EditLoteScreen(
                     viewModel.updateLote(
                         idLote = loteId,
                         cantidadActual = qty,
-                        costoUnitario = cost,
+                        costoTotalLote = totalCost,
                         fechaVencimiento = selectedFechaVencimiento,
                         motivo = motivo,
                         onSuccess = onNavigateBack
@@ -298,7 +300,7 @@ fun EditLoteScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = qty > 0 && cost >= 0.0
+                enabled = qty > 0 && totalCost >= 0.0
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

@@ -44,6 +44,9 @@ class BusinessViewModel(
     val activeNegocioId: StateFlow<Long?> = sessionManager.activeNegocioId
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val activeNegocioUid: StateFlow<String?> = sessionManager.activeNegocioUid
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     val activeNegocioNombre: StateFlow<String?> = sessionManager.activeNegocioNombre
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
@@ -52,6 +55,12 @@ class BusinessViewModel(
 
     val activeNegocioCodigo: StateFlow<String?> = sessionManager.activeNegocioCodigo
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    val activeNegocioLogoUrl: StateFlow<String?> = sessionManager.activeNegocioLogoUrl
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    private val _busyMessage = MutableStateFlow<String?>(null)
+    val busyMessage: StateFlow<String?> = _busyMessage.asStateFlow()
 
     val canManageBusiness: StateFlow<Boolean> = activeNegocioRol
         .map { r ->
@@ -117,8 +126,13 @@ class BusinessViewModel(
 
     fun seleccionarNegocio(negocio: NegocioConRol, onSuccess: () -> Unit) {
         viewModelScope.launch {
-            repository.seleccionarNegocio(negocio)
-            onSuccess()
+            _busyMessage.value = "Ingresando al negocio..."
+            try {
+                repository.seleccionarNegocio(negocio)
+                onSuccess()
+            } finally {
+                _busyMessage.value = null
+            }
         }
     }
 
@@ -179,6 +193,7 @@ class BusinessViewModel(
             val result = repository.subirLogoNegocio(uid, byteArray)
             result.onSuccess { url ->
                 _actionState.value = BusinessActionState.Idle
+                sessionManager.updateActiveNegocioLogoUrl(url)
                 onComplete(url)
             }.onFailure { e ->
                 _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al subir logo."))
@@ -191,11 +206,12 @@ class BusinessViewModel(
         viewModelScope.launch {
             val id = sessionManager.activeNegocioId.first() ?: return@launch
             val uid = sessionManager.activeNegocioUid.first() ?: return@launch
+            _busyMessage.value = "Eliminando negocio, espere unos momentos..."
             _actionState.value = BusinessActionState.Loading
             val result = repository.eliminarNegocioLogico(id, uid)
+            _busyMessage.value = null
             result.onSuccess {
                 _actionState.value = BusinessActionState.Success("Negocio eliminado.")
-                refreshBusinesses()
                 onSuccess()
             }.onFailure { e ->
                 _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al eliminar el negocio."))
@@ -209,8 +225,9 @@ class BusinessViewModel(
             _actionState.value = BusinessActionState.Loading
             val result = repository.cambiarRolMiembro(uid, miembro.usuario_id, nuevoRol)
             result.onSuccess {
+                val membersResult = repository.obtenerMiembros(uid)
+                membersResult.onSuccess { _miembros.value = it }
                 _actionState.value = BusinessActionState.Success("Rol actualizado a $nuevoRol.")
-                cargarMiembros()
                 onSuccess()
             }.onFailure { e ->
                 _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al cambiar rol."))
@@ -225,8 +242,9 @@ class BusinessViewModel(
             _actionState.value = BusinessActionState.Loading
             val result = repository.transferirPropiedad(id, uid, miembro.usuario_id)
             result.onSuccess {
+                val membersResult = repository.obtenerMiembros(uid)
+                membersResult.onSuccess { _miembros.value = it }
                 _actionState.value = BusinessActionState.Success("Propiedad transferida a ${miembro.perfil?.nombre_usuario ?: "el nuevo propietario"}.")
-                cargarMiembros()
                 onSuccess()
             }.onFailure { e ->
                 _actionState.value = BusinessActionState.Error(ErrorMessageParser.parse(e, "Error al transferir propiedad."))

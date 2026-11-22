@@ -200,7 +200,8 @@ class BusinessRepository(
                 uid = rpcResult.id,
                 nombre = rpcResult.nombre,
                 rol = rpcResult.rol,
-                codigo = rpcResult.codigo_invitacion
+                codigo = rpcResult.codigo_invitacion,
+                logoUrl = logoUrl ?: rpcResult.logo_url
             )
             sessionManager.updateActiveNegocioMoneda(monedaCodigo.trim().uppercase())
 
@@ -260,7 +261,8 @@ class BusinessRepository(
                 uid = rpcResult.id,
                 nombre = rpcResult.nombre,
                 rol = rpcResult.rol,
-                codigo = rpcResult.codigo_invitacion
+                codigo = rpcResult.codigo_invitacion,
+                logoUrl = rpcResult.logo_url
             )
             if (rpcResult.moneda_codigo != null) {
                 sessionManager.updateActiveNegocioMoneda(rpcResult.moneda_codigo)
@@ -286,7 +288,8 @@ class BusinessRepository(
             uid = negocio.supabase_id,
             nombre = negocio.nombre,
             rol = negocio.rol,
-            codigo = negocio.codigo_invitacion
+            codigo = negocio.codigo_invitacion,
+            logoUrl = negocio.logo_url
         )
         runCatching { syncRepository.syncDownBusiness(negocio.supabase_id) }
     }
@@ -364,6 +367,9 @@ class BusinessRepository(
             }
             negocioDao.updateNegocioDatos(negocioId, nuevoNombre.trim(), nuevoLogoUrl)
             sessionManager.updateActiveNegocioNombre(nuevoNombre.trim())
+            if (nuevoLogoUrl != null) {
+                sessionManager.updateActiveNegocioLogoUrl(nuevoLogoUrl)
+            }
             syncRepository.pushPendingChanges(negocioId)
         }
     }
@@ -377,7 +383,9 @@ class BusinessRepository(
             supabase.storage["business-logos"].upload(path, byteArray) {
                 upsert = true
             }
-            supabase.storage["business-logos"].publicUrl(path) + "?v=${System.currentTimeMillis()}"
+            val publicUrl = supabase.storage["business-logos"].publicUrl(path) + "?v=${System.currentTimeMillis()}"
+            sessionManager.updateActiveNegocioLogoUrl(publicUrl)
+            publicUrl
         }
     }
 
@@ -407,7 +415,6 @@ class BusinessRepository(
                 put("p_nuevo_rol", nuevoRol)
             }
             supabase.postgrest.rpc("cambiar_rol_miembro", params)
-            syncRepository.syncDownBusiness(negocioUid)
         }
     }
 
@@ -424,7 +431,6 @@ class BusinessRepository(
             supabase.postgrest.rpc("transferir_propiedad_negocio", params)
             sessionManager.updateActiveNegocioRol("VENDEDOR")
             negocioDao.updatePropietario(negocioId, nuevoPropietarioId)
-            syncRepository.syncDownBusiness(negocioUid)
         }
     }
 

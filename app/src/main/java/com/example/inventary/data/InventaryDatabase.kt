@@ -492,6 +492,15 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
     }
 }
 
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE productos ADD COLUMN tipo_item TEXT NOT NULL DEFAULT 'PRODUCTO'")
+        db.execSQL("ALTER TABLE productos ADD COLUMN controlar_stock INTEGER NOT NULL DEFAULT 1")
+        db.execSQL("ALTER TABLE lotes ADD COLUMN costo_total_lote REAL NOT NULL DEFAULT 0.0")
+        db.execSQL("UPDATE lotes SET costo_total_lote = ROUND(costo_unitario * cantidad_inicial, 2) WHERE costo_total_lote = 0.0 AND costo_unitario > 0.0")
+    }
+}
+
 @Database(
     entities = [
         Usuario::class,
@@ -505,7 +514,7 @@ val MIGRATION_10_11 = object : Migration(10, 11) {
         Moneda::class,
         Gasto::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = false
 )
 abstract class InventaryDatabase : RoomDatabase() {
@@ -529,7 +538,7 @@ abstract class InventaryDatabase : RoomDatabase() {
                     InventaryDatabase::class.java,
                     "inventary_database"
                 )
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
 
                 if (com.example.inventary.BuildConfig.DEBUG) {
                     builder.fallbackToDestructiveMigration()

@@ -32,6 +32,8 @@ data class Producto(
     val precio_venta: Double = 0.0,
     val ruta_imagen: String? = null,
     val imagen_url: String? = null,
+    val tipo_item: String = "PRODUCTO",
+    val controlar_stock: Boolean = true,
     val activo: Boolean = true,
     val updated_at: Long = System.currentTimeMillis(),
     val sync_status: String = "SYNCED"

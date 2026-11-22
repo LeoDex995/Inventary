@@ -59,6 +59,8 @@ fun EditProductScreen(
     var categoria by rememberSaveable { mutableStateOf(productoConStock?.producto?.categoria ?: "") }
     var codigoBarras by rememberSaveable { mutableStateOf(productoConStock?.producto?.codigo_barras ?: "") }
     var precioVenta by rememberSaveable { mutableStateOf(productoConStock?.producto?.precio_venta?.toString() ?: "") }
+    var tipoItem by rememberSaveable { mutableStateOf(productoConStock?.producto?.tipo_item ?: "PRODUCTO") }
+    var controlarStock by rememberSaveable { mutableStateOf(productoConStock?.producto?.controlar_stock ?: true) }
     var currentImageUrl by rememberSaveable { mutableStateOf(productoConStock?.producto?.imagen_url) }
     var isUploadingImage by remember { mutableStateOf(false) }
 
@@ -135,6 +137,8 @@ fun EditProductScreen(
             if (currentImageUrl == null && productoConStock.producto.imagen_url != null) {
                 currentImageUrl = productoConStock.producto.imagen_url
             }
+            tipoItem = productoConStock.producto.tipo_item
+            controlarStock = productoConStock.producto.controlar_stock
         }
     }
 
@@ -297,6 +301,60 @@ fun EditProductScreen(
                 }
             }
 
+            // Selector Tipo de Ítem: Producto vs Servicio
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilterChip(
+                    selected = tipoItem == "PRODUCTO",
+                    onClick = {
+                        tipoItem = "PRODUCTO"
+                        controlarStock = true
+                    },
+                    label = { Text("Producto Físico") },
+                    leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+                FilterChip(
+                    selected = tipoItem == "SERVICIO",
+                    onClick = {
+                        tipoItem = "SERVICIO"
+                        controlarStock = false
+                    },
+                    label = { Text("Servicio / Intangible") },
+                    leadingIcon = { Icon(Icons.Filled.DesignServices, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(10.dp)
+                )
+            }
+
+            if (tipoItem == "PRODUCTO") {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Controlar inventario y lotes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Monitorea stock, compras y vencimientos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = controlarStock,
+                            onCheckedChange = { controlarStock = it }
+                        )
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = nombre,
                 onValueChange = { nombre = it },
@@ -320,13 +378,13 @@ fun EditProductScreen(
             OutlinedTextField(
                 value = precioVenta,
                 onValueChange = { precioVenta = it },
-                label = { Text("Precio de Venta Sugerido (${currency.simbolo}) *") },
+                label = { Text(if (tipoItem == "SERVICIO") "Precio Sugerido (${currency.simbolo})" else "Precio de Venta Sugerido (${currency.simbolo}) *") },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(12.dp),
-                supportingText = { Text("Precio unitario para venta al público (POS)") }
+                supportingText = { Text(if (tipoItem == "SERVICIO") "Opcional (dejar vacío o 0 para fijar precio en cada venta)" else "Precio unitario para venta al público (POS)") }
             )
 
             OutlinedTextField(
@@ -347,16 +405,26 @@ fun EditProductScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            val pVenta = precioVenta.toDoubleOrNull()
+            val pVenta = precioVenta.toDoubleOrNull() ?: 0.0
+            val isFormValid = nombre.isNotBlank() && categoria.isNotBlank() && (tipoItem == "SERVICIO" || (precioVenta.toDoubleOrNull() != null && pVenta >= 0.0)) && !isUploadingImage
             Button(
                 onClick = {
-                    viewModel.updateProducto(productoId, codigoBarras, nombre, categoria, pVenta ?: 0.0, onSuccess = onNavigateBack)
+                    viewModel.updateProducto(
+                        idProducto = productoId,
+                        codigoBarras = codigoBarras,
+                        nombre = nombre,
+                        categoria = categoria,
+                        precioVenta = pVenta,
+                        tipoItem = tipoItem,
+                        controlarStock = if (tipoItem == "SERVICIO") false else controlarStock,
+                        onSuccess = onNavigateBack
+                    )
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = nombre.isNotBlank() && categoria.isNotBlank() && pVenta != null && pVenta >= 0.0 && !isUploadingImage
+                enabled = isFormValid
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))

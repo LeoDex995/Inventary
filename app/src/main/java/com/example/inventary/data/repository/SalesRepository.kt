@@ -207,14 +207,16 @@ class SalesRepository(
         descuento: Double = 0.0
     ): VentaReceipt {
         return database.withTransaction {
-            // Verificación previa de existencias FEFO para todos los productos
+            // Verificación previa de existencias FEFO exclusivamente para productos que controlan stock
             for (item in itemsToSell) {
-                val lotesDisponibles = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
-                val totalDisponible = lotesDisponibles.sumOf { it.cantidad_actual }
-                if (totalDisponible < item.cantidad) {
-                    throw IllegalStateException(
-                        "Stock insuficiente para '${item.producto.nombre}'. Disponible: $totalDisponible, Requerido: ${item.cantidad}"
-                    )
+                if (item.producto.controlar_stock) {
+                    val lotesDisponibles = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
+                    val totalDisponible = lotesDisponibles.sumOf { it.cantidad_actual }
+                    if (totalDisponible < item.cantidad) {
+                        throw IllegalStateException(
+                            "Stock insuficiente para '${item.producto.nombre}'. Disponible: $totalDisponible, Requerido: ${item.cantidad}"
+                        )
+                    }
                 }
             }
 
@@ -223,8 +225,33 @@ class SalesRepository(
             val receiptItems = mutableListOf<ReceiptItem>()
             val movimientosToInsert = mutableListOf<Movimiento>()
 
-            // Deducir existencias lote por lote bajo FEFO
+            // Deducir existencias lote por lote bajo FEFO o registrar servicios/sin stock
             for (item in itemsToSell) {
+                if (!item.producto.controlar_stock) {
+                    val subtotal = item.cantidad * item.precioUnitario
+                    detallesToInsert.add(
+                        DetalleVenta(
+                            supabase_id = java.util.UUID.randomUUID().toString(),
+                            id_venta = 0,
+                            id_producto = item.producto.id_producto,
+                            id_lote = null,
+                            cantidad = item.cantidad,
+                            precio_unitario = item.precioUnitario,
+                            costo_unitario = 0.0,
+                            subtotal = subtotal
+                        )
+                    )
+                    receiptItems.add(
+                        ReceiptItem(
+                            productoNombre = item.producto.nombre,
+                            cantidad = item.cantidad,
+                            precioUnitario = item.precioUnitario,
+                            subtotal = subtotal
+                        )
+                    )
+                    continue
+                }
+
                 var restantePorDescontar = item.cantidad
                 val lotesDisponibles = loteDao.getLotesDisponiblesFEFO(item.producto.id_producto)
                 var subtotalProducto = 0.0

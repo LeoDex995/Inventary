@@ -81,6 +81,8 @@ fun SalesScreen(
     var showCatalogSheet by rememberSaveable { mutableStateOf(false) }
     var showCheckoutDialog by rememberSaveable { mutableStateOf(false) }
     var showClearCartConfirm by rememberSaveable { mutableStateOf(false) }
+    var serviceToPrompt by remember { mutableStateOf<ProductoConStock?>(null) }
+    var serviceAmountInput by remember { mutableStateOf("") }
 
     LaunchedEffect(canModifyStock) {
         if (!canModifyStock && selectedTab != 1) {
@@ -468,20 +470,79 @@ fun SalesScreen(
             currencyFormat = currencyFormat,
             onDismiss = { showCatalogSheet = false },
             onProductSelected = { productoConStock ->
-                val added = salesViewModel.addToCart(
-                    productoConStock.producto,
-                    productoConStock.stockTotal,
-                    1
-                )
-                if (added) {
-                    scope.launch {
-                        snackbarHostState.showSnackbar("Añadido: ${productoConStock.producto.nombre}")
+                if (productoConStock.producto.tipo_item == "SERVICIO" || productoConStock.producto.precio_venta == 0.0) {
+                    serviceToPrompt = productoConStock
+                    serviceAmountInput = if (productoConStock.producto.precio_venta > 0.0) productoConStock.producto.precio_venta.toString() else ""
+                } else {
+                    val added = salesViewModel.addToCart(
+                        productoConStock.producto,
+                        productoConStock.stockTotal,
+                        1
+                    )
+                    if (added) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Añadido: ${productoConStock.producto.nombre}")
+                        }
                     }
                 }
             },
             onNavigateToScanner = {
                 showCatalogSheet = false
                 onNavigateToScanner()
+            }
+        )
+    }
+
+    // Diálogo rápido para ingresar monto de servicio o ítem con precio variable
+    serviceToPrompt?.let { prodConStock ->
+        AlertDialog(
+            onDismissRequest = { serviceToPrompt = null },
+            icon = { Icon(Icons.Filled.DesignServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text(if (prodConStock.producto.tipo_item == "SERVICIO") "Monto del Servicio" else "Ingresar Precio") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Especifica el importe a cobrar para \"${prodConStock.producto.nombre}\":",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedTextField(
+                        value = serviceAmountInput,
+                        onValueChange = { serviceAmountInput = it },
+                        label = { Text("Monto / Precio (${currentCurrency.simbolo}) *") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val parsed = serviceAmountInput.toDoubleOrNull()
+                        if (parsed != null && parsed >= 0.0) {
+                            salesViewModel.addToCart(
+                                prodConStock.producto,
+                                prodConStock.stockTotal,
+                                1,
+                                customPrice = parsed
+                            )
+                            scope.launch {
+                                snackbarHostState.showSnackbar("Añadido: ${prodConStock.producto.nombre}")
+                            }
+                            serviceToPrompt = null
+                        }
+                    },
+                    enabled = serviceAmountInput.toDoubleOrNull() != null && (serviceAmountInput.toDoubleOrNull() ?: 0.0) >= 0.0
+                ) {
+                    Text("Añadir al Carrito")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { serviceToPrompt = null }) {
+                    Text("Cancelar")
+                }
             }
         )
     }
@@ -604,12 +665,21 @@ fun CartItemCard(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
                         )
-                        Text(
-                            text = "Stock: ${validatedItem.liveStockDisponible}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isConflict || item.cantidad >= validatedItem.liveStockDisponible) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                            fontWeight = if (isConflict || item.cantidad >= validatedItem.liveStockDisponible) FontWeight.Bold else FontWeight.Normal
-                        )
+                        if (item.producto.controlar_stock) {
+                            Text(
+                                text = "Stock: ${validatedItem.liveStockDisponible}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isConflict || item.cantidad >= validatedItem.liveStockDisponible) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                fontWeight = if (isConflict || item.cantidad >= validatedItem.liveStockDisponible) FontWeight.Bold else FontWeight.Normal
+                            )
+                        } else {
+                            Text(
+                                text = if (item.producto.tipo_item == "SERVICIO") "Servicio" else "Sin control stock",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
@@ -656,16 +726,17 @@ fun CartItemCard(
                             modifier = Modifier.padding(horizontal = 8.dp)
                         )
 
+                        val canIncrement = !item.producto.controlar_stock || item.cantidad < validatedItem.liveStockDisponible
                         IconButton(
                             onClick = onIncrement,
-                            enabled = item.cantidad < validatedItem.liveStockDisponible,
+                            enabled = canIncrement,
                             modifier = Modifier.size(32.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
                                 contentDescription = "Aumentar",
                                 modifier = Modifier.size(16.dp),
-                                tint = if (item.cantidad < validatedItem.liveStockDisponible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                tint = if (canIncrement) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                             )
                         }
                     }
@@ -1023,7 +1094,7 @@ fun CatalogModalSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            val availableOnly = products.filter { it.stockTotal > 0 }
+            val availableOnly = products.filter { !it.producto.controlar_stock || it.stockTotal > 0 }
 
             if (availableOnly.isEmpty()) {
                 Box(
@@ -1033,7 +1104,7 @@ fun CatalogModalSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (searchQuery.isBlank()) "No hay productos con existencias disponibles" else "No se encontraron resultados para '$searchQuery'",
+                        text = if (searchQuery.isBlank()) "No hay productos o servicios disponibles" else "No se encontraron resultados para '$searchQuery'",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -1049,7 +1120,7 @@ fun CatalogModalSheet(
                     items(availableOnly, key = { it.producto.id_producto }) { item ->
                         val inCart = cartItems.find { it.producto.id_producto == item.producto.id_producto }
                         val currentQtyInCart = inCart?.cantidad ?: 0
-                        val isFullyInCart = currentQtyInCart >= item.stockTotal
+                        val isFullyInCart = if (item.producto.controlar_stock) currentQtyInCart >= item.stockTotal else false
                         val otherQtyInCart = otherSellersItems[item.producto.supabase_id] ?: 0
 
                         Surface(
@@ -1089,12 +1160,38 @@ fun CatalogModalSheet(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
-                                        Text(
-                                            text = "Stock: ${item.stockTotal}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (item.stockTotal <= 5) StockLow else StockGood,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
+                                        if (item.producto.tipo_item == "SERVICIO") {
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = MaterialTheme.colorScheme.tertiaryContainer
+                                            ) {
+                                                Text(
+                                                    text = "Servicio",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        } else if (!item.producto.controlar_stock) {
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = MaterialTheme.colorScheme.secondaryContainer
+                                            ) {
+                                                Text(
+                                                    text = "Sin stock",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = "Stock: ${item.stockTotal}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (item.stockTotal <= 5) StockLow else StockGood,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
                                         if (currentQtyInCart > 0) {
                                             Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
                                                 Text("$currentQtyInCart en carrito")

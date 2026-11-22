@@ -164,11 +164,12 @@ class SalesViewModel(
         stockByProductId
     ) { cartList, stockMap ->
         cartList.map { item ->
-            val liveStock = stockMap[item.producto.id_producto] ?: 0
+            val isControlled = item.producto.controlar_stock
+            val liveStock = if (!isControlled) Int.MAX_VALUE else (stockMap[item.producto.id_producto] ?: 0)
             ValidatedCartItem(
                 cartItem = item.copy(stockDisponible = liveStock),
                 liveStockDisponible = liveStock,
-                isOverStock = item.cantidad > liveStock
+                isOverStock = if (!isControlled) false else item.cantidad > liveStock
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -195,12 +196,14 @@ class SalesViewModel(
             val payload = PosPresencePayload(
                 userId = currentUid,
                 userName = "Cajero",
-                items = _cartItems.value.map {
-                    CartPresenceItem(
-                        productoSupabaseId = it.producto.supabase_id,
-                        cantidad = it.cantidad
-                    )
-                }
+                items = _cartItems.value
+                    .filter { it.producto.controlar_stock }
+                    .map {
+                        CartPresenceItem(
+                            productoSupabaseId = it.producto.supabase_id,
+                            cantidad = it.cantidad
+                        )
+                    }
             )
             syncRepository.trackPosPresence(activeUid, payload, viewModelScope)
         }
@@ -209,10 +212,14 @@ class SalesViewModel(
     fun adjustCartToAvailableStock() {
         val currentValidated = validatedCartItems.value
         val adjusted = currentValidated.mapNotNull { item ->
-            if (item.liveStockDisponible <= 0) {
+            if (item.cartItem.producto.controlar_stock && item.liveStockDisponible <= 0) {
                 null
             } else {
-                val adjustedQty = item.cartItem.cantidad.coerceAtMost(item.liveStockDisponible)
+                val adjustedQty = if (item.cartItem.producto.controlar_stock) {
+                    item.cartItem.cantidad.coerceAtMost(item.liveStockDisponible)
+                } else {
+                    item.cartItem.cantidad
+                }
                 item.cartItem.copy(cantidad = adjustedQty, stockDisponible = item.liveStockDisponible)
             }
         }
@@ -220,25 +227,31 @@ class SalesViewModel(
         broadcastCartPresence()
     }
 
-    fun addToCart(producto: Producto, stockDisponible: Int, quantity: Int = 1): Boolean {
-        if (stockDisponible <= 0) return false
+    fun addToCart(producto: Producto, stockDisponible: Int, quantity: Int = 1, customPrice: Double? = null): Boolean {
+        if (producto.controlar_stock && stockDisponible <= 0) return false
 
         val currentList = _cartItems.value.toMutableList()
         val index = currentList.indexOfFirst { it.producto.id_producto == producto.id_producto }
+        val effectiveStock = if (producto.controlar_stock) stockDisponible else Int.MAX_VALUE
 
         if (index >= 0) {
             val existing = currentList[index]
-            val newQty = (existing.cantidad + quantity).coerceAtMost(stockDisponible)
-            currentList[index] = existing.copy(cantidad = newQty, stockDisponible = stockDisponible)
+            val newQty = if (producto.controlar_stock) {
+                (existing.cantidad + quantity).coerceAtMost(effectiveStock)
+            } else {
+                existing.cantidad + quantity
+            }
+            val price = customPrice ?: existing.precioUnitario
+            currentList[index] = existing.copy(cantidad = newQty, precioUnitario = price, stockDisponible = effectiveStock)
         } else {
-            val initQty = quantity.coerceIn(1, stockDisponible)
-            val price = if (producto.precio_venta > 0.0) producto.precio_venta else 0.0
+            val initQty = if (producto.controlar_stock) quantity.coerceIn(1, effectiveStock) else quantity.coerceAtLeast(1)
+            val price = customPrice ?: if (producto.precio_venta > 0.0) producto.precio_venta else 0.0
             currentList.add(
                 CartItem(
                     producto = producto,
                     cantidad = initQty,
                     precioUnitario = price,
-                    stockDisponible = stockDisponible
+                    stockDisponible = effectiveStock
                 )
             )
         }
@@ -247,13 +260,13 @@ class SalesViewModel(
         return true
     }
 
-    fun agregarProductoAlCarrito(producto: Producto, cantidad: Int = 1, onResult: ((Boolean, String) -> Unit)? = null): Boolean {
+    fun agregarProductoAlCarrito(producto: Producto, cantidad: Int = 1, customPrice: Double? = null, onResult: ((Boolean, String) -> Unit)? = null): Boolean {
         val stock = stockByProductId.value[producto.id_producto] ?: 0
-        if (stock <= 0) {
+        if (producto.controlar_stock && stock <= 0) {
             onResult?.invoke(false, "El producto '${producto.nombre}' no tiene stock disponible")
             return false
         }
-        val added = addToCart(producto, stock, cantidad)
+        val added = addToCart(producto, stock, cantidad, customPrice)
         if (added) {
             onResult?.invoke(true, "Añadido: ${producto.nombre}")
         } else {
@@ -272,7 +285,7 @@ class SalesViewModel(
             return
         }
 
-        if (found.stockTotal <= 0) {
+        if (found.producto.controlar_stock && found.stockTotal <= 0) {
             onResult(false, "El producto '${found.producto.nombre}' no tiene stock disponible")
             return
         }
@@ -293,7 +306,11 @@ class SalesViewModel(
                 currentList.removeAt(index)
             } else {
                 val item = currentList[index]
-                val safeQty = newQuantity.coerceAtMost(item.stockDisponible)
+                val safeQty = if (item.producto.controlar_stock) {
+                    newQuantity.coerceAtMost(item.stockDisponible)
+                } else {
+                    newQuantity
+                }
                 currentList[index] = item.copy(cantidad = safeQty)
             }
             _cartItems.value = currentList

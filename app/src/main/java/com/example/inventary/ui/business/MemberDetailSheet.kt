@@ -81,16 +81,17 @@ fun MemberDetailSheet(
                         contentScale = ContentScale.Crop
                     )
                 } else {
+                    val isDark = androidx.compose.foundation.isSystemInDarkTheme()
+                    val defaultGradientColors = if (isDark) {
+                        listOf(Color(0xFF0F172A), Color(0xFF1E3A8A), Color(0xFF115E59))
+                    } else {
+                        listOf(Color(0xFF1E40AF), Color(0xFF3B82F6), Color(0xFF0D9488))
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .background(
-                                Brush.linearGradient(
-                                    listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.tertiary
-                                    )
-                                )
+                                Brush.linearGradient(defaultGradientColors)
                             )
                     )
                 }
@@ -232,7 +233,6 @@ fun MemberDetailSheet(
                                         onClick = {
                                             if (!isCurrentRole) {
                                                 onCambiarRol(miembro, roleCode)
-                                                onDismissRequest()
                                             }
                                         },
                                         label = { Text(roleName) },
@@ -283,7 +283,6 @@ fun MemberDetailSheet(
                     onClick = {
                         showTransferConfirmDialog = false
                         onTransferirPropiedad(miembro)
-                        onDismissRequest()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {

@@ -66,7 +66,7 @@ interface NegocioDao {
     @Query("UPDATE negocios SET activo = 0, eliminado_en = :timestamp WHERE id_negocio = :idNegocio")
     suspend fun marcarNegocioEliminado(idNegocio: Long, timestamp: Long = System.currentTimeMillis()): Int
 
-    @Query("UPDATE negocios SET nombre = :nombre, logo_url = :logoUrl WHERE id_negocio = :idNegocio")
+    @Query("UPDATE negocios SET nombre = :nombre, logo_url = COALESCE(:logoUrl, logo_url) WHERE id_negocio = :idNegocio")
     suspend fun updateNegocioDatos(idNegocio: Long, nombre: String, logoUrl: String?): Int
 
     @Query("UPDATE negocios SET propietario_supabase_id = :nuevoPropietarioSupabaseId WHERE id_negocio = :idNegocio")
