@@ -1,8 +1,10 @@
 package com.example.inventary.ui.stats
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.inventary.R
 import com.example.inventary.data.SessionManager
 import com.example.inventary.data.dao.DetalleVentaConProducto
 import com.example.inventary.data.dao.GastoDao
@@ -21,16 +23,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.TimeZone
 
-enum class ReportPeriod(val label: String) {
-    DAY("Día"),
-    WEEK("Semana"),
-    MONTH("Mes"),
-    CUSTOM("Rango")
+enum class ReportPeriod(@param:StringRes val labelRes: Int) {
+    DAY(R.string.period_day),
+    WEEK(R.string.period_week),
+    MONTH(R.string.period_month),
+    CUSTOM(R.string.period_custom)
 }
 
 data class DateRangeFilter(
@@ -72,8 +75,13 @@ data class SalesReportUiState(
     val salidasCombinadas: List<SalidaItem> = emptyList(),
     val ventasEnRango: List<Venta> = emptyList(),
     val gastosEnRango: List<Gasto> = emptyList(),
-    val ingresosPorMetodoPago: Map<String, Double> = emptyMap()
+    val ingresosPorMetodoPago: Map<String, Double> = emptyMap(),
+    val selectedPaymentMethodFilter: String? = null
 ) {
+    val ventasFiltradas: List<Venta>
+        get() = if (selectedPaymentMethodFilter == null) ventasEnRango
+                else ventasEnRango.filter { it.metodo_pago.equals(selectedPaymentMethodFilter, ignoreCase = true) }
+
     val gananciaBrutaVentas: Double
         get() = ingresosTotales - costosTotales
 
@@ -100,6 +108,23 @@ class StatisticsViewModel(
 
     private val _dateFilter = MutableStateFlow(calculateRangeForPeriod(ReportPeriod.DAY))
     val dateFilter: StateFlow<DateRangeFilter> = _dateFilter
+
+    private val _selectedPaymentMethod = MutableStateFlow<String?>(null)
+
+    val canViewFinancialCosts: StateFlow<Boolean> = sessionManager.activeNegocioRol
+        .map { r ->
+            val role = r?.uppercase()
+            role == "PROPIETARIO" || role == "ADMIN"
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
+
+    fun togglePaymentMethodFilter(method: String) {
+        _selectedPaymentMethod.value = if (_selectedPaymentMethod.value == method) null else method
+    }
+
+    fun clearPaymentMethodFilter() {
+        _selectedPaymentMethod.value = null
+    }
 
     private val _selectedTicketDetails = MutableStateFlow<Pair<Venta, List<DetalleVentaConProducto>>?>(null)
     val selectedTicketDetails: StateFlow<Pair<Venta, List<DetalleVentaConProducto>>?> = _selectedTicketDetails
@@ -132,8 +157,9 @@ class StatisticsViewModel(
             ventaDao.getVentasPorRango(negocioId, filter.startMillis, filter.endMillis),
             ventaDao.getReporteSalidaProductos(negocioId, filter.startMillis, filter.endMillis),
             movimientoDao.getMermasYEliminacionesDetalladasPorRango(negocioId, filter.startMillis, filter.endMillis),
-            gastosFlow
-        ) { ventas, productos, movimientos, gastos ->
+            gastosFlow,
+            _selectedPaymentMethod
+        ) { ventas, productos, movimientos, gastos, selectedMethod ->
             val ingresos = ventas.sumOf { it.total_venta }
             val costos = ventas.sumOf { it.costo_total }
             val totalUnidadesVendidas = productos.sumOf { it.unidades_vendidas }
@@ -200,7 +226,8 @@ class StatisticsViewModel(
                 salidasCombinadas = salidasList,
                 ventasEnRango = ventas,
                 gastosEnRango = gastos,
-                ingresosPorMetodoPago = porMetodo
+                ingresosPorMetodoPago = porMetodo,
+                selectedPaymentMethodFilter = selectedMethod
             )
         }
     }.stateIn(

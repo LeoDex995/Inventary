@@ -18,14 +18,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.ui.theme.*
 import com.example.inventary.ui.util.LocalCurrency
 import com.example.inventary.ui.util.formatMoney
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -43,6 +44,7 @@ fun LotesScreen(
     val searchQuery by viewModel.searchQueryLotes.collectAsStateWithLifecycle()
     val activeFilter by viewModel.loteFilter.collectAsStateWithLifecycle()
     val baseList by viewModel.baseLotesConProducto.collectAsStateWithLifecycle()
+    val canViewFinancialCosts by viewModel.canViewFinancialCosts.collectAsStateWithLifecycle()
 
     val currency = LocalCurrency.current
     val dateFormat = remember {
@@ -55,10 +57,10 @@ fun LotesScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Gestión de Lotes (FEFO)", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.lotes_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Abrir Menú")
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.drawer_open_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -73,7 +75,7 @@ fun LotesScreen(
                 ExtendedFloatingActionButton(
                     onClick = onNavigateToAddLote,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Nuevo Lote") },
+                    text = { Text(stringResource(R.string.new_lote)) },
                     containerColor = MaterialTheme.colorScheme.secondary,
                     contentColor = MaterialTheme.colorScheme.onSecondary
                 )
@@ -92,12 +94,12 @@ fun LotesScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                placeholder = { Text("Buscar por producto o motivo...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Buscar") },
+                placeholder = { Text(stringResource(R.string.search_lotes_placeholder)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search)) },
                 trailingIcon = {
                     if (searchQuery.isNotEmpty()) {
                         IconButton(onClick = { viewModel.searchQueryLotes.value = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Limpiar")
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear))
                         }
                     }
                 },
@@ -131,7 +133,7 @@ fun LotesScreen(
                     FilterChip(
                         selected = activeFilter == filter,
                         onClick = { viewModel.loteFilter.value = filter },
-                        label = { Text("${filter.label} ($count)") },
+                        label = { Text("${stringResource(filter.labelRes)} ($count)") },
                         shape = RoundedCornerShape(10.dp)
                     )
                 }
@@ -167,13 +169,13 @@ fun LotesScreen(
                                 }
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = if (searchQuery.isBlank()) "No hay lotes con este filtro" else "Sin coincidencias",
+                                    text = if (searchQuery.isBlank()) stringResource(R.string.no_lotes_filter) else stringResource(R.string.no_matches),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = if (searchQuery.isBlank()) "Prueba seleccionando otro filtro o ingresa un nuevo lote." else "Intenta con otro término.",
+                                    text = if (searchQuery.isBlank()) stringResource(R.string.no_lotes_filter_hint) else stringResource(R.string.try_another_search),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
@@ -192,22 +194,22 @@ fun LotesScreen(
                         venc == null -> Tuple4(
                             MaterialTheme.colorScheme.surfaceVariant,
                             MaterialTheme.colorScheme.onSurfaceVariant,
-                            "Sin caducidad",
+                            stringResource(R.string.lote_no_expiry),
                             Icons.Filled.AllInclusive
                         )
                         venc < now -> {
                             val daysAgo = TimeUnit.MILLISECONDS.toDays(now - venc)
-                            Tuple4(StockEmptyBg, StockEmpty, "Vencido hace ${daysAgo}d", Icons.Filled.Warning)
+                            Tuple4(StockEmptyBg, StockEmpty, stringResource(R.string.lote_expired_days, daysAgo), Icons.Filled.Warning)
                         }
                         venc <= (now + TimeUnit.DAYS.toMillis(15)) -> {
                             val daysLeft = TimeUnit.MILLISECONDS.toDays(venc - now).coerceAtLeast(0)
-                            Tuple4(StockLowBg, StockLow, "Vence en ${daysLeft}d", Icons.Filled.HourglassBottom)
+                            Tuple4(StockLowBg, StockLow, stringResource(R.string.lote_expires_in_days, daysLeft), Icons.Filled.HourglassBottom)
                         }
                         else -> {
                             Tuple4(
                                 MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
                                 MaterialTheme.colorScheme.primary,
-                                "Vence: ${dateFormat.format(Date(venc))}",
+                                stringResource(R.string.lote_expires_on, dateFormat.format(Date(venc))),
                                 Icons.Filled.Event
                             )
                         }
@@ -259,7 +261,7 @@ fun LotesScreen(
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
-                                        text = if (isAvailable) "${item.lote.cantidad_actual} uds" else "Agotado",
+                                        text = if (isAvailable) stringResource(R.string.uds_format, item.lote.cantidad_actual) else stringResource(R.string.stock_out_badge),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = if (isAvailable) StockGood else StockEmpty
@@ -303,22 +305,24 @@ fun LotesScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Adquisición: $fechaAdq",
+                                    text = stringResource(R.string.lote_acquired_on, fechaAdq),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Column(horizontalAlignment = Alignment.End) {
-                                    Text(
-                                        text = "Total: ${formatMoney(item.lote.costo_total_lote, currency)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                    Text(
-                                        text = "${formatMoney(item.lote.costo_unitario, currency)}/u",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
+                                if (canViewFinancialCosts) {
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text(
+                                            text = stringResource(R.string.lote_total_cost_row, formatMoney(item.lote.costo_total_lote, currency)),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.unit_cost_suffix, formatMoney(item.lote.costo_unitario, currency)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }

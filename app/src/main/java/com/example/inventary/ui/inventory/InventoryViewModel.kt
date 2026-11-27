@@ -1,8 +1,10 @@
 package com.example.inventary.ui.inventory
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.inventary.R
 import com.example.inventary.data.entity.LoteConProducto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.Usuario
@@ -20,19 +22,19 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-enum class ProductStockFilter(val label: String) {
-    ALL("Todos"),
-    IN_STOCK("En Stock"),
-    LOW_STOCK("Stock Bajo (≤5)"),
-    OUT_OF_STOCK("Agotados")
+enum class ProductStockFilter(@param:StringRes val labelRes: Int) {
+    ALL(R.string.filter_all),
+    IN_STOCK(R.string.filter_in_stock),
+    LOW_STOCK(R.string.filter_low_stock),
+    OUT_OF_STOCK(R.string.filter_out_of_stock)
 }
 
-enum class LoteStatusFilter(val label: String) {
-    ALL("Todos"),
-    AVAILABLE("Disponibles"),
-    EXPIRING_SOON("Por Vencer (≤30d)"),
-    EXPIRED("Vencidos"),
-    EMPTY("Agotados")
+enum class LoteStatusFilter(@param:StringRes val labelRes: Int) {
+    ALL(R.string.filter_all),
+    AVAILABLE(R.string.lote_filter_available),
+    EXPIRING_SOON(R.string.lote_filter_expiring),
+    EXPIRED(R.string.lote_filter_expired),
+    EMPTY(R.string.filter_out_of_stock)
 }
 
 class InventoryViewModel(
@@ -61,6 +63,13 @@ class InventoryViewModel(
     val canModifyStock: StateFlow<Boolean> = activeNegocioRol
         .map { r -> r?.uppercase() != "VISITANTE" }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+
+    val canViewFinancialCosts: StateFlow<Boolean> = activeNegocioRol
+        .map { r ->
+            val role = r?.uppercase()
+            role == "PROPIETARIO" || role == "ADMIN"
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val searchQueryProductos = MutableStateFlow("")
     val searchQueryLotes = MutableStateFlow("")
@@ -172,6 +181,24 @@ class InventoryViewModel(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val ventasHoy: StateFlow<List<com.example.inventary.data.entity.Venta>> = repository.activeNegocioId
+        .filterNotNull()
+        .flatMapLatest { negocioId -> repository.getVentasDelDiaFlow(negocioId) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val ingresosHoy: StateFlow<Double> = ventasHoy
+        .map { list -> list.sumOf { it.total_venta } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    val cantidadVentasHoy: StateFlow<Int> = ventasHoy
+        .map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val gananciaHoy: StateFlow<Double> = ventasHoy
+        .map { list -> list.sumOf { (it.total_venta - it.costo_total).coerceAtLeast(0.0) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
 
     private val _operationError = MutableStateFlow<String?>(null)
     val operationError: StateFlow<String?> = _operationError.asStateFlow()

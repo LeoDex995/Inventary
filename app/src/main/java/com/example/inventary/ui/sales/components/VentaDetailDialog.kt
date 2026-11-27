@@ -15,10 +15,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import com.example.inventary.R
 import com.example.inventary.data.dao.DetalleVentaConProducto
 import com.example.inventary.data.entity.Venta
 import com.example.inventary.ui.util.LocalCurrency
@@ -31,6 +33,7 @@ import java.util.Locale
 fun VentaDetailDialog(
     venta: Venta,
     detalles: List<DetalleVentaConProducto>,
+    canViewFinancialCosts: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val currency = LocalCurrency.current
@@ -39,10 +42,10 @@ fun VentaDetailDialog(
     val gananciaNeta = (venta.total_venta - venta.costo_total).coerceAtLeast(0.0)
 
     val metodoLabel = when (venta.metodo_pago) {
-        "EFECTIVO" -> "Efectivo"
-        "TARJETA" -> "Tarjeta"
-        "TRANSFERENCIA" -> "Transferencia"
-        "BILLETERA_DIGITAL" -> "Billetera Digital"
+        "EFECTIVO" -> stringResource(R.string.pay_cash)
+        "TARJETA" -> stringResource(R.string.pay_card)
+        "TRANSFERENCIA" -> stringResource(R.string.pay_transfer)
+        "BILLETERA_DIGITAL" -> stringResource(R.string.pay_wallet)
         else -> venta.metodo_pago
     }
 
@@ -89,7 +92,7 @@ fun VentaDetailDialog(
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Venta #${venta.numero_venta}",
+                            text = stringResource(R.string.pos_sale_number, venta.numero_venta),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -100,7 +103,7 @@ fun VentaDetailDialog(
                         )
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = "Cerrar")
+                        Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close_cd))
                     }
                 }
 
@@ -122,7 +125,10 @@ fun VentaDetailDialog(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Vendido por: ${venta.nombre_vendedor.ifBlank { "Usuario" }}",
+                        text = stringResource(
+                            R.string.sale_detail_sold_by,
+                            venta.nombre_vendedor.ifBlank { stringResource(R.string.default_user) }
+                        ),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -146,7 +152,7 @@ fun VentaDetailDialog(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = "Método: $metodoLabel",
+                        text = stringResource(R.string.sale_detail_method, metodoLabel),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -166,7 +172,7 @@ fun VentaDetailDialog(
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Filled.Notes,
-                                contentDescription = "Nota",
+                                contentDescription = stringResource(R.string.sale_detail_note_title),
                                 modifier = Modifier
                                     .size(18.dp)
                                     .padding(top = 2.dp),
@@ -175,7 +181,7 @@ fun VentaDetailDialog(
                             Spacer(Modifier.width(8.dp))
                             Column {
                                 Text(
-                                    text = "Nota de venta",
+                                    text = stringResource(R.string.sale_detail_note_title),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -193,7 +199,7 @@ fun VentaDetailDialog(
                 Spacer(Modifier.height(14.dp))
 
                 Text(
-                    text = "Productos Vendidos (${detalles.sumOf { it.cantidad }} uds)",
+                    text = stringResource(R.string.sale_detail_products_sold, detalles.sumOf { it.cantidad }),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
@@ -255,7 +261,7 @@ fun VentaDetailDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Subtotal Bruto",
+                                text = stringResource(R.string.sale_detail_subtotal_gross),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -269,7 +275,7 @@ fun VentaDetailDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Descuento Aplicado (-)",
+                                text = stringResource(R.string.sale_detail_discount_applied),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.error,
                                 fontWeight = FontWeight.SemiBold
@@ -289,7 +295,7 @@ fun VentaDetailDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = if (venta.descuento > 0.0) "Total Cobrado" else "Total Venta",
+                            text = if (venta.descuento > 0.0) stringResource(R.string.sale_detail_total_collected) else stringResource(R.string.sale_detail_total_sale),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -301,21 +307,23 @@ fun VentaDetailDialog(
                         )
                     }
 
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Ganancia Neta",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "+${formatMoney(gananciaNeta, currency)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF2E7D32)
-                        )
+                    if (canViewFinancialCosts) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sale_detail_net_profit),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = "+${formatMoney(gananciaNeta, currency)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF2E7D32)
+                            )
+                        }
                     }
 
                     if (venta.metodo_pago == "EFECTIVO" && venta.monto_recibido != null) {
@@ -324,7 +332,7 @@ fun VentaDetailDialog(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = "Monto Recibido",
+                                text = stringResource(R.string.sale_detail_amount_received),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -339,7 +347,7 @@ fun VentaDetailDialog(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
-                                    text = "Vuelto / Cambio",
+                                    text = stringResource(R.string.sale_detail_change),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -360,7 +368,7 @@ fun VentaDetailDialog(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
                 ) {
-                    Text("Entendido")
+                    Text(stringResource(R.string.sale_detail_understood_btn))
                 }
             }
         }

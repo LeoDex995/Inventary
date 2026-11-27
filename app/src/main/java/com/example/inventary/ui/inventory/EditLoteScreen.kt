@@ -11,13 +11,14 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.ui.util.LocalCurrency
 import com.example.inventary.ui.util.formatMoney
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -33,6 +34,7 @@ fun EditLoteScreen(
     val lotes by viewModel.baseLotesConProducto.collectAsStateWithLifecycle()
     val loteConProducto = lotes.find { it.lote.id_lote == loteId }
     val operationError by viewModel.operationError.collectAsStateWithLifecycle()
+    val canViewFinancialCosts by viewModel.canViewFinancialCosts.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -80,12 +82,12 @@ fun EditLoteScreen(
                     selectedFechaVencimiento = datePickerState.selectedDateMillis
                     showDatePicker = false
                 }) {
-                    Text("Aceptar")
+                    Text(stringResource(R.string.accept))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         ) {
@@ -96,10 +98,10 @@ fun EditLoteScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Editar Lote", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.edit_lote_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -145,7 +147,7 @@ fun EditLoteScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Cerrar",
+                                contentDescription = stringResource(R.string.close_cd),
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -157,7 +159,7 @@ fun EditLoteScreen(
             OutlinedTextField(
                 value = loteConProducto?.producto_nombre ?: "",
                 onValueChange = {},
-                label = { Text("Producto Asociado") },
+                label = { Text(stringResource(R.string.lote_associated_product)) },
                 readOnly = true,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = false,
@@ -172,7 +174,7 @@ fun EditLoteScreen(
                 OutlinedTextField(
                     value = cantidad,
                     onValueChange = { cantidad = it },
-                    label = { Text("Cantidad Actual (uds) *") },
+                    label = { Text(stringResource(R.string.lote_current_qty_label)) },
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -180,16 +182,18 @@ fun EditLoteScreen(
                     leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) }
                 )
 
-                OutlinedTextField(
-                    value = costoTotalLote,
-                    onValueChange = { costoTotalLote = it },
-                    label = { Text("Costo Total Lote (${currency.simbolo}) *") },
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
-                )
+                if (canViewFinancialCosts) {
+                    OutlinedTextField(
+                        value = costoTotalLote,
+                        onValueChange = { costoTotalLote = it },
+                        label = { Text(stringResource(R.string.lote_total_cost_input, currency.simbolo)) },
+                        modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
+                    )
+                }
             }
 
             // Selector interactivo de Fecha de Vencimiento
@@ -212,26 +216,26 @@ fun EditLoteScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Fecha de Vencimiento",
+                            text = stringResource(R.string.lote_exp_date),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = selectedFechaVencimiento?.let { dateFormat.format(Date(it)) } ?: "Sin vencimiento (No perecedero)",
+                            text = selectedFechaVencimiento?.let { dateFormat.format(Date(it)) } ?: stringResource(R.string.lote_no_expiry_short),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     if (selectedFechaVencimiento != null) {
                         IconButton(onClick = { selectedFechaVencimiento = null }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Quitar fecha")
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.remove_date_cd))
                         }
                     } else {
                         FilledTonalButton(
                             onClick = { showDatePicker = true },
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Asignar")
+                            Text(stringResource(R.string.assign))
                         }
                     }
                 }
@@ -240,57 +244,60 @@ fun EditLoteScreen(
             OutlinedTextField(
                 value = motivo,
                 onValueChange = { motivo = it },
-                label = { Text("Motivo de Ingreso") },
+                label = { Text(stringResource(R.string.lote_reason_entry)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
                 shape = RoundedCornerShape(12.dp),
                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) }
             )
 
-            // Tarjeta de Valoración del Lote
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            if (canViewFinancialCosts) {
+                // Tarjeta de Valoración del Lote
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+                    )
                 ) {
-                    Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.lote_calc_unit_cost),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = stringResource(R.string.lote_calc_stock_sub, formatMoney(unitCostCalculated, currency), qty),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            text = "Costo Unitario Calculado",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Text(
-                            text = "${formatMoney(unitCostCalculated, currency)}/u • ${qty} uds en stock",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = formatMoney(valorEnStock, currency),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    Text(
-                        text = formatMoney(valorEnStock, currency),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.secondary
-                    )
                 }
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
+            val preservedCost = if (canViewFinancialCosts) totalCost else (loteConProducto?.lote?.costo_total_lote ?: 0.0)
             Button(
                 onClick = {
                     viewModel.updateLote(
                         idLote = loteId,
                         cantidadActual = qty,
-                        costoTotalLote = totalCost,
+                        costoTotalLote = preservedCost,
                         fechaVencimiento = selectedFechaVencimiento,
                         motivo = motivo,
                         onSuccess = onNavigateBack
@@ -300,11 +307,11 @@ fun EditLoteScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = qty > 0 && totalCost >= 0.0
+                enabled = qty > 0 && preservedCost >= 0.0
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Guardar Cambios", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.save_changes), style = MaterialTheme.typography.titleMedium)
             }
         }
     }

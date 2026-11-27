@@ -23,12 +23,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.data.dao.DetalleVentaConProducto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.Venta
@@ -43,7 +46,6 @@ import com.example.inventary.ui.theme.StockLowBg
 import com.example.inventary.ui.util.AppCurrencyFormatter
 import com.example.inventary.ui.util.LocalCurrency
 import kotlinx.coroutines.launch
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -57,7 +59,8 @@ fun SalesScreen(
     onNavigateToInventory: () -> Unit,
     scannedBarcode: String? = null,
     onClearScannedBarcode: () -> Unit = {},
-    canModifyStock: Boolean = true
+    canModifyStock: Boolean = true,
+    canViewFinancialCosts: Boolean = false
 ) {
     val cartItems by salesViewModel.cartItems.collectAsStateWithLifecycle()
     val validatedCartItems by salesViewModel.validatedCartItems.collectAsStateWithLifecycle()
@@ -73,6 +76,7 @@ fun SalesScreen(
     val catalogQuery by salesViewModel.catalogSearchQuery.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val currentCurrency = LocalCurrency.current
     val currencyFormat = remember(currentCurrency) { AppCurrencyFormatter(currentCurrency) }
@@ -113,14 +117,14 @@ fun SalesScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Punto de Venta (POS)",
+                            text = stringResource(R.string.pos_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = when (selectedTab) {
-                                0 -> "Carrito de Salidas"
-                                else -> "Historial de Hoy"
+                                0 -> stringResource(R.string.pos_cart_subtitle)
+                                else -> stringResource(R.string.pos_history_subtitle)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -129,7 +133,7 @@ fun SalesScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Menú")
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.drawer_menu_cd))
                     }
                 },
                 actions = {
@@ -137,21 +141,21 @@ fun SalesScreen(
                         IconButton(onClick = onNavigateToScanner) {
                             Icon(
                                 Icons.Filled.QrCodeScanner,
-                                contentDescription = "Escanear Código de Barras",
+                                contentDescription = stringResource(R.string.pos_scan_barcode_cd),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         IconButton(onClick = { showCatalogSheet = true }) {
                             Icon(
                                 Icons.Filled.AddShoppingCart,
-                                contentDescription = "Catálogo de Productos"
+                                contentDescription = stringResource(R.string.products_catalog_title)
                             )
                         }
                         if (cartItems.isNotEmpty()) {
                             IconButton(onClick = { showClearCartConfirm = true }) {
                                 Icon(
                                     Icons.Filled.DeleteSweep,
-                                    contentDescription = "Vaciar Carrito",
+                                    contentDescription = stringResource(R.string.pos_clear_cart_cd),
                                     tint = MaterialTheme.colorScheme.error
                                 )
                             }
@@ -184,12 +188,12 @@ fun SalesScreen(
                         ) {
                             Column {
                                 Text(
-                                    text = "$totalArticulos artículo${if (totalArticulos != 1) "s" else ""}",
+                                    text = if (totalArticulos == 1) stringResource(R.string.pos_items_singular, totalArticulos) else stringResource(R.string.pos_items_plural, totalArticulos),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "Total a Cobrar:",
+                                    text = stringResource(R.string.pos_total_to_charge),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -225,7 +229,7 @@ fun SalesScreen(
                                         )
                                         Spacer(Modifier.width(8.dp))
                                         Text(
-                                            text = "Stock insuficiente en el carrito",
+                                            text = stringResource(R.string.pos_insufficient_cart_stock),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onErrorContainer,
                                             fontWeight = FontWeight.SemiBold
@@ -235,7 +239,7 @@ fun SalesScreen(
                                         onClick = { salesViewModel.adjustCartToAvailableStock() }
                                     ) {
                                         Text(
-                                            "Ajustar",
+                                            stringResource(R.string.pos_adjust_btn),
                                             fontWeight = FontWeight.Bold,
                                             color = MaterialTheme.colorScheme.error
                                         )
@@ -258,7 +262,7 @@ fun SalesScreen(
                             Icon(Icons.Filled.ShoppingCartCheckout, contentDescription = null)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = if (hasStockConflict) "Stock Insuficiente" else "Cobrar  •  ${currencyFormat.format(totalImporte)}",
+                                text = if (hasStockConflict) stringResource(R.string.pos_insufficient_stock_btn) else stringResource(R.string.pos_charge_btn, currencyFormat.format(totalImporte)),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -290,7 +294,7 @@ fun SalesScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Carrito")
+                                Text(stringResource(R.string.pos_tab_cart))
                                 if (cartItems.isNotEmpty()) {
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Badge(
@@ -315,7 +319,7 @@ fun SalesScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Historial de Hoy")
+                            Text(stringResource(R.string.pos_tab_history))
                             if (salesHistory.isNotEmpty()) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Badge(
@@ -362,7 +366,7 @@ fun SalesScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Escanear", style = MaterialTheme.typography.bodyMedium)
+                                    Text(stringResource(R.string.home_action_scan), style = MaterialTheme.typography.bodyMedium)
                                 }
                                 Button(
                                     onClick = { showCatalogSheet = true },
@@ -375,7 +379,7 @@ fun SalesScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Añadir", style = MaterialTheme.typography.bodyMedium)
+                                    Text(stringResource(R.string.pos_add_btn), style = MaterialTheme.typography.bodyMedium)
                                 }
                             }
                         }
@@ -424,6 +428,7 @@ fun SalesScreen(
                             SaleHistoryCard(
                                 venta = venta,
                                 currencyFormat = currencyFormat,
+                                canViewFinancialCosts = canViewFinancialCosts,
                                 onClick = { salesViewModel.loadHistoricalSaleDetails(venta) }
                             )
                         }
@@ -438,8 +443,8 @@ fun SalesScreen(
         AlertDialog(
             onDismissRequest = { showClearCartConfirm = false },
             icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("¿Vaciar Carrito?") },
-            text = { Text("Se eliminarán todos los artículos agregados al carrito de ventas actual.") },
+            title = { Text(stringResource(R.string.pos_clear_cart_title)) },
+            text = { Text(stringResource(R.string.pos_clear_cart_msg)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -448,12 +453,12 @@ fun SalesScreen(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Vaciar Carrito")
+                    Text(stringResource(R.string.pos_clear_cart_confirm))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showClearCartConfirm = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -481,7 +486,9 @@ fun SalesScreen(
                     )
                     if (added) {
                         scope.launch {
-                            snackbarHostState.showSnackbar("Añadido: ${productoConStock.producto.nombre}")
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.pos_added_snackbar, productoConStock.producto.nombre)
+                            )
                         }
                     }
                 }
@@ -498,17 +505,22 @@ fun SalesScreen(
         AlertDialog(
             onDismissRequest = { serviceToPrompt = null },
             icon = { Icon(Icons.Filled.DesignServices, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text(if (prodConStock.producto.tipo_item == "SERVICIO") "Monto del Servicio" else "Ingresar Precio") },
+            title = {
+                Text(
+                    if (prodConStock.producto.tipo_item == "SERVICIO") stringResource(R.string.pos_service_amount_title)
+                    else stringResource(R.string.pos_enter_price_title)
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Especifica el importe a cobrar para \"${prodConStock.producto.nombre}\":",
+                        text = stringResource(R.string.pos_service_amount_desc, prodConStock.producto.nombre),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     OutlinedTextField(
                         value = serviceAmountInput,
                         onValueChange = { serviceAmountInput = it },
-                        label = { Text("Monto / Precio (${currentCurrency.simbolo}) *") },
+                        label = { Text(stringResource(R.string.pos_amount_price_label, currentCurrency.simbolo)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -529,19 +541,21 @@ fun SalesScreen(
                                 customPrice = parsed
                             )
                             scope.launch {
-                                snackbarHostState.showSnackbar("Añadido: ${prodConStock.producto.nombre}")
+                                snackbarHostState.showSnackbar(
+                                    context.getString(R.string.pos_added_snackbar, prodConStock.producto.nombre)
+                                )
                             }
                             serviceToPrompt = null
                         }
                     },
                     enabled = serviceAmountInput.toDoubleOrNull() != null && (serviceAmountInput.toDoubleOrNull() ?: 0.0) >= 0.0
                 ) {
-                    Text("Añadir al Carrito")
+                    Text(stringResource(R.string.pos_add_to_cart))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { serviceToPrompt = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -590,6 +604,7 @@ fun SalesScreen(
         VentaDetailDialog(
             venta = venta,
             detalles = detalles,
+            canViewFinancialCosts = canViewFinancialCosts,
             onDismiss = { salesViewModel.dismissHistoricalSaleDetails() }
         )
     }
@@ -667,14 +682,14 @@ fun CartItemCard(
                         )
                         if (item.producto.controlar_stock) {
                             Text(
-                                text = "Stock: ${validatedItem.liveStockDisponible}",
+                                text = stringResource(R.string.pos_stock_label, validatedItem.liveStockDisponible),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isConflict || item.cantidad >= validatedItem.liveStockDisponible) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                 fontWeight = if (isConflict || item.cantidad >= validatedItem.liveStockDisponible) FontWeight.Bold else FontWeight.Normal
                             )
                         } else {
                             Text(
-                                text = if (item.producto.tipo_item == "SERVICIO") "Servicio" else "Sin control stock",
+                                text = if (item.producto.tipo_item == "SERVICIO") stringResource(R.string.item_type_service) else stringResource(R.string.pos_no_stock_ctrl),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.tertiary,
                                 fontWeight = FontWeight.SemiBold
@@ -683,7 +698,7 @@ fun CartItemCard(
                     }
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${currencyFormat.format(item.precioUnitario)} c/u",
+                        text = stringResource(R.string.pos_price_each, currencyFormat.format(item.precioUnitario)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -713,7 +728,7 @@ fun CartItemCard(
                         ) {
                             Icon(
                                 imageVector = if (item.cantidad == 1) Icons.Filled.Delete else Icons.Filled.Remove,
-                                contentDescription = "Disminuir",
+                                contentDescription = stringResource(R.string.pos_decrease_cd),
                                 modifier = Modifier.size(16.dp),
                                 tint = if (item.cantidad == 1) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
@@ -734,7 +749,7 @@ fun CartItemCard(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
-                                contentDescription = "Aumentar",
+                                contentDescription = stringResource(R.string.pos_increase_cd),
                                 modifier = Modifier.size(16.dp),
                                 tint = if (canIncrement) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
                             )
@@ -762,7 +777,7 @@ fun CartItemCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Excede existencias reales (${validatedItem.liveStockDisponible} disp.)",
+                        text = stringResource(R.string.pos_exceeds_stock, validatedItem.liveStockDisponible),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.error,
                         fontWeight = FontWeight.SemiBold
@@ -786,7 +801,7 @@ fun CartItemCard(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "Otro vendedor tiene $otherSellersCount en su carrito",
+                        text = stringResource(R.string.pos_other_seller_cart, otherSellersCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer,
                         fontWeight = FontWeight.Medium
@@ -825,14 +840,14 @@ fun EmptyCartView(
         }
         Spacer(modifier = Modifier.height(20.dp))
         Text(
-            text = "Carrito de Salidas Vacío",
+            text = stringResource(R.string.pos_empty_cart_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center
         )
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Escanea el código de barras de un producto con la cámara o selecciónalo del catálogo para registrar una salida o venta.",
+            text = stringResource(R.string.pos_empty_cart_desc),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -849,7 +864,7 @@ fun EmptyCartView(
             ) {
                 Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Escanear Código")
+                Text(stringResource(R.string.pos_scan_code_btn))
             }
             Button(
                 onClick = onOpenCatalog,
@@ -858,7 +873,7 @@ fun EmptyCartView(
             ) {
                 Icon(Icons.Filled.Inventory2, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Ver Catálogo")
+                Text(stringResource(R.string.pos_view_catalog_btn))
             }
         }
     }
@@ -889,13 +904,13 @@ fun EmptyHistoryView() {
         }
         Spacer(modifier = Modifier.height(16.dp))
         Text(
-            text = "Sin Ventas Registradas",
+            text = stringResource(R.string.pos_empty_history_title),
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Las transacciones completadas aparecerán aquí con su detalle y cálculo de ganancia.",
+            text = stringResource(R.string.pos_empty_history_desc),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -907,6 +922,7 @@ fun EmptyHistoryView() {
 fun SaleHistoryCard(
     venta: Venta,
     currencyFormat: AppCurrencyFormatter,
+    canViewFinancialCosts: Boolean = false,
     onClick: () -> Unit
 ) {
     val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy • hh:mm a", Locale.getDefault()) }
@@ -963,12 +979,16 @@ fun SaleHistoryCard(
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Venta #${venta.numero_venta}",
+                    text = stringResource(R.string.pos_sale_number, venta.numero_venta),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${dateFormat.format(Date(venta.fecha_venta))} • Por: ${venta.nombre_vendedor.ifBlank { "Usuario" }}",
+                    text = stringResource(
+                        R.string.pos_sale_date_seller,
+                        dateFormat.format(Date(venta.fecha_venta)),
+                        venta.nombre_vendedor.ifBlank { stringResource(R.string.default_user) }
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -980,10 +1000,10 @@ fun SaleHistoryCard(
                     ) {
                         Text(
                             text = when (venta.metodo_pago.uppercase()) {
-                                "BILLETERA_DIGITAL" -> "Billetera Digital"
-                                "EFECTIVO" -> "Efectivo"
-                                "TARJETA" -> "Tarjeta"
-                                "TRANSFERENCIA" -> "Transferencia"
+                                "BILLETERA_DIGITAL" -> stringResource(R.string.pay_wallet)
+                                "EFECTIVO" -> stringResource(R.string.pay_cash)
+                                "TARJETA" -> stringResource(R.string.pay_card)
+                                "TRANSFERENCIA" -> stringResource(R.string.pay_transfer)
                                 else -> venta.metodo_pago
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -991,13 +1011,13 @@ fun SaleHistoryCard(
                             fontWeight = FontWeight.Medium
                         )
                     }
-                    if (gananciaEstimada > 0) {
+                    if (canViewFinancialCosts && gananciaEstimada > 0) {
                         Surface(
                             shape = RoundedCornerShape(4.dp),
                             color = StockGoodBg
                         ) {
                             Text(
-                                text = "+${currencyFormat.format(gananciaEstimada)} ganancia",
+                                text = stringResource(R.string.pos_profit_badge, currencyFormat.format(gananciaEstimada)),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = StockGood,
                                 maxLines = 1,
@@ -1060,14 +1080,14 @@ fun CatalogModalSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Catálogo de Productos",
+                    text = stringResource(R.string.products_catalog_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 IconButton(onClick = onNavigateToScanner) {
                     Icon(
                         Icons.Filled.QrCodeScanner,
-                        contentDescription = "Escanear",
+                        contentDescription = stringResource(R.string.home_action_scan),
                         tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -1079,12 +1099,12 @@ fun CatalogModalSheet(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Buscar por nombre, código o categoría...") },
+                placeholder = { Text(stringResource(R.string.search_products_placeholder)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
                         IconButton(onClick = { onSearchQueryChange("") }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Limpiar")
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear))
                         }
                     }
                 },
@@ -1104,7 +1124,7 @@ fun CatalogModalSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (searchQuery.isBlank()) "No hay productos o servicios disponibles" else "No se encontraron resultados para '$searchQuery'",
+                        text = if (searchQuery.isBlank()) stringResource(R.string.pos_no_available_items) else stringResource(R.string.pos_no_results_for, searchQuery),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -1166,7 +1186,7 @@ fun CatalogModalSheet(
                                                 color = MaterialTheme.colorScheme.tertiaryContainer
                                             ) {
                                                 Text(
-                                                    text = "Servicio",
+                                                    text = stringResource(R.string.item_type_service),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -1178,7 +1198,7 @@ fun CatalogModalSheet(
                                                 color = MaterialTheme.colorScheme.secondaryContainer
                                             ) {
                                                 Text(
-                                                    text = "Sin stock",
+                                                    text = stringResource(R.string.item_no_stock_short),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                                                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
@@ -1186,7 +1206,7 @@ fun CatalogModalSheet(
                                             }
                                         } else {
                                             Text(
-                                                text = "Stock: ${item.stockTotal}",
+                                                text = stringResource(R.string.pos_stock_label, item.stockTotal),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = if (item.stockTotal <= 5) StockLow else StockGood,
                                                 fontWeight = FontWeight.SemiBold
@@ -1194,12 +1214,12 @@ fun CatalogModalSheet(
                                         }
                                         if (currentQtyInCart > 0) {
                                             Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                                                Text("$currentQtyInCart en carrito")
+                                                Text(stringResource(R.string.pos_in_cart_badge, currentQtyInCart))
                                             }
                                         }
                                         if (otherQtyInCart > 0) {
                                             Badge(containerColor = MaterialTheme.colorScheme.tertiaryContainer) {
-                                                Text("+$otherQtyInCart otros")
+                                                Text(stringResource(R.string.pos_others_badge, otherQtyInCart))
                                             }
                                         }
                                     }
@@ -1219,7 +1239,7 @@ fun CatalogModalSheet(
                                     ) {
                                         Icon(
                                             Icons.Filled.AddCircle,
-                                            contentDescription = "Añadir",
+                                            contentDescription = stringResource(R.string.pos_add_btn),
                                             tint = if (isFullyInCart) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
                                         )
                                     }
@@ -1267,7 +1287,7 @@ fun CheckoutDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "Confirmar Cobro / Salida",
+                text = stringResource(R.string.pos_checkout_title),
                 fontWeight = FontWeight.Bold
             )
         },
@@ -1292,7 +1312,11 @@ fun CheckoutDialog(
                     ) {
                         if (descuento > 0.0) {
                             Text(
-                                text = "SUBTOTAL: ${currencyFormat.format(totalImporte)}  •  DESCUENTO: -${currencyFormat.format(descuento)}",
+                                text = stringResource(
+                                    R.string.pos_subtotal_discount_summary,
+                                    currencyFormat.format(totalImporte),
+                                    currencyFormat.format(descuento)
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -1300,7 +1324,7 @@ fun CheckoutDialog(
                             Spacer(modifier = Modifier.height(2.dp))
                         }
                         Text(
-                            text = "TOTAL A COBRAR",
+                            text = stringResource(R.string.pos_total_upper),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -1317,7 +1341,7 @@ fun CheckoutDialog(
 
                 // Selector de Método de Pago
                 Text(
-                    text = "Método de Pago",
+                    text = stringResource(R.string.pos_payment_method),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1329,14 +1353,14 @@ fun CheckoutDialog(
                         FilterChip(
                             selected = metodoPago == "EFECTIVO",
                             onClick = { metodoPago = "EFECTIVO" },
-                            label = { Text("Efectivo") },
+                            label = { Text(stringResource(R.string.pay_cash)) },
                             leadingIcon = { Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
                             selected = metodoPago == "TARJETA",
                             onClick = { metodoPago = "TARJETA" },
-                            label = { Text("Tarjeta") },
+                            label = { Text(stringResource(R.string.pay_card)) },
                             leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.weight(1f)
                         )
@@ -1348,14 +1372,14 @@ fun CheckoutDialog(
                         FilterChip(
                             selected = metodoPago == "TRANSFERENCIA",
                             onClick = { metodoPago = "TRANSFERENCIA" },
-                            label = { Text("Transf.") },
+                            label = { Text(stringResource(R.string.pay_transfer_short)) },
                             leadingIcon = { Icon(Icons.Filled.AccountBalance, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
                             selected = metodoPago == "BILLETERA_DIGITAL",
                             onClick = { metodoPago = "BILLETERA_DIGITAL" },
-                            label = { Text("Billetera") },
+                            label = { Text(stringResource(R.string.pay_wallet_short)) },
                             leadingIcon = { Icon(Icons.Filled.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp)) },
                             modifier = Modifier.weight(1f)
                         )
@@ -1368,7 +1392,7 @@ fun CheckoutDialog(
                         OutlinedTextField(
                             value = montoRecibidoStr,
                             onValueChange = { montoRecibidoStr = it.replace(',', '.') },
-                            label = { Text("Monto Recibido del Cliente") },
+                            label = { Text(stringResource(R.string.pos_amount_received_label)) },
                             placeholder = { Text("0.00") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true,
@@ -1386,7 +1410,7 @@ fun CheckoutDialog(
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
                             ) {
-                                Text("Exacto", style = MaterialTheme.typography.labelSmall)
+                                Text(stringResource(R.string.pos_exact_btn), style = MaterialTheme.typography.labelSmall)
                             }
                             val nextTen = kotlin.math.ceil(totalCobrar / 10.0) * 10.0
                             if (nextTen > totalCobrar) {
@@ -1414,7 +1438,7 @@ fun CheckoutDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    text = "Cambio / Vuelto:",
+                                    text = stringResource(R.string.pos_change_label),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -1438,15 +1462,18 @@ fun CheckoutDialog(
                             descuentoStr = clean
                         }
                     },
-                    label = { Text("Descuento (${currencyFormat.currency.simbolo})") },
+                    label = { Text(stringResource(R.string.pos_discount_label, currencyFormat.currency.simbolo)) },
                     placeholder = { Text("0.00") },
                     prefix = { Text("${currencyFormat.currency.simbolo} ") },
                     isError = !esDescuentoValido,
                     supportingText = {
                         if (!esDescuentoValido) {
-                            Text("El descuento no puede superar el subtotal (${currencyFormat.format(totalImporte)})", color = MaterialTheme.colorScheme.error)
+                            Text(
+                                stringResource(R.string.pos_discount_error, currencyFormat.format(totalImporte)),
+                                color = MaterialTheme.colorScheme.error
+                            )
                         } else {
-                            Text("Descuento opcional sobre el subtotal")
+                            Text(stringResource(R.string.pos_discount_support))
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -1459,8 +1486,8 @@ fun CheckoutDialog(
                 OutlinedTextField(
                     value = notas,
                     onValueChange = { notas = it },
-                    label = { Text("Notas de venta (Opcional)") },
-                    placeholder = { Text("Ej: Cliente frecuente, Mesa 3...") },
+                    label = { Text(stringResource(R.string.pos_notes_label)) },
+                    placeholder = { Text(stringResource(R.string.pos_notes_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
@@ -1480,18 +1507,18 @@ fun CheckoutDialog(
                         strokeWidth = 2.dp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Procesando...")
+                    Text(stringResource(R.string.pos_processing))
                 } else {
                     Icon(Icons.Filled.Check, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Confirmar Cobro")
+                    Text(stringResource(R.string.pos_confirm_charge))
                 }
             }
         },
         dismissButton = {
             if (!isProcessing) {
                 TextButton(onClick = onDismiss) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         }
@@ -1532,7 +1559,7 @@ fun ReceiptDialog(
         },
         title = {
             Text(
-                text = "¡Venta Completada!",
+                text = stringResource(R.string.receipt_completed_title),
                 textAlign = TextAlign.Center,
                 fontWeight = FontWeight.Bold
             )
@@ -1545,7 +1572,7 @@ fun ReceiptDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    text = "Ticket de Venta #${receipt.numeroVenta}",
+                    text = stringResource(R.string.receipt_ticket_number, receipt.numeroVenta),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -1559,7 +1586,10 @@ fun ReceiptDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "Atendido por: ${receipt.nombreVendedor.ifBlank { "Usuario" }}",
+                    text = stringResource(
+                        R.string.receipt_attended_by,
+                        receipt.nombreVendedor.ifBlank { stringResource(R.string.default_user) }
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Medium,
@@ -1608,7 +1638,7 @@ fun ReceiptDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text("Total Cobrado:", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.receipt_total_charged), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
                         text = currencyFormat.format(receipt.totalVenta),
                         style = MaterialTheme.typography.titleMedium,
@@ -1622,7 +1652,7 @@ fun ReceiptDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Efectivo recibido:", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.receipt_cash_received), style = MaterialTheme.typography.bodySmall)
                         Text(currencyFormat.format(receipt.montoRecibido), style = MaterialTheme.typography.bodySmall)
                     }
                     receipt.cambio?.let { cambio ->
@@ -1630,7 +1660,7 @@ fun ReceiptDialog(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Cambio entregado:", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = StockGood)
+                            Text(stringResource(R.string.receipt_change_given), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = StockGood)
                             Text(currencyFormat.format(cambio), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = StockGood)
                         }
                     }
@@ -1638,7 +1668,7 @@ fun ReceiptDialog(
 
                 receipt.notas?.let {
                     Text(
-                        text = "Nota: $it",
+                        text = stringResource(R.string.receipt_note, it),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1651,7 +1681,7 @@ fun ReceiptDialog(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(10.dp)
             ) {
-                Text("Listo / Nueva Venta")
+                Text(stringResource(R.string.receipt_done_btn))
             }
         }
     )

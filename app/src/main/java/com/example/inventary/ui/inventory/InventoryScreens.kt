@@ -32,11 +32,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.data.entity.Producto
 import com.example.inventary.ui.theme.StockEmpty
 import com.example.inventary.ui.theme.StockEmptyBg
@@ -70,10 +72,10 @@ fun InventoryScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Catálogo de Productos", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.products_catalog_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Abrir Menú")
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.drawer_open_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -88,7 +90,7 @@ fun InventoryScreen(
                 ExtendedFloatingActionButton(
                     onClick = onNavigateToAddProduct,
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Nuevo Producto") },
+                    text = { Text(stringResource(R.string.new_product)) },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary
                 )
@@ -107,17 +109,17 @@ fun InventoryScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp),
-                placeholder = { Text("Buscar por nombre, categoría o código...") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = "Buscar") },
+                placeholder = { Text(stringResource(R.string.search_products_placeholder)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.search)) },
                 trailingIcon = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (searchQuery.isNotEmpty()) {
                             IconButton(onClick = { viewModel.searchQueryProductos.value = "" }) {
-                                Icon(Icons.Filled.Close, contentDescription = "Limpiar")
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear))
                             }
                         }
                         IconButton(onClick = onNavigateToScanner) {
-                            Icon(Icons.Filled.PhotoCamera, contentDescription = "Escanear código", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.scan_camera_cd), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 },
@@ -143,7 +145,7 @@ fun InventoryScreen(
                     FilterChip(
                         selected = activeFilter == filter,
                         onClick = { viewModel.productFilter.value = filter },
-                        label = { Text("${filter.label} ($count)") },
+                        label = { Text("${stringResource(filter.labelRes)} ($count)") },
                         shape = RoundedCornerShape(10.dp)
                     )
                 }
@@ -179,13 +181,13 @@ fun InventoryScreen(
                                 }
                                 Spacer(modifier = Modifier.height(16.dp))
                                 Text(
-                                    text = if (searchQuery.isBlank()) "No hay productos con este filtro" else "Sin coincidencias",
+                                    text = if (searchQuery.isBlank()) stringResource(R.string.no_products_filter) else stringResource(R.string.no_matches),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
-                                    text = if (searchQuery.isBlank()) "Cambia el filtro de arriba o añade un nuevo producto." else "Prueba con otra búsqueda.",
+                                    text = if (searchQuery.isBlank()) stringResource(R.string.no_products_hint) else stringResource(R.string.try_another_search),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
@@ -197,11 +199,11 @@ fun InventoryScreen(
                 items(productos, key = { it.producto.id_producto }) { item ->
                     val stock = item.stockTotal
                     val (badgeBg, badgeColor, badgeLabel) = when {
-                        item.producto.tipo_item == "SERVICIO" -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, "Servicio")
-                        !item.producto.controlar_stock -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, "Sin stock")
-                        stock > 5 -> Triple(StockGoodBg, StockGood, "$stock uds")
-                        stock in 1..5 -> Triple(StockLowBg, StockLow, "$stock uds")
-                        else -> Triple(StockEmptyBg, StockEmpty, "Agotado")
+                        item.producto.tipo_item == "SERVICIO" -> Triple(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer, stringResource(R.string.item_type_service))
+                        !item.producto.controlar_stock -> Triple(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer, stringResource(R.string.item_no_stock_short))
+                        stock > 5 -> Triple(StockGoodBg, StockGood, stringResource(R.string.uds_format, stock))
+                        stock in 1..5 -> Triple(StockLowBg, StockLow, stringResource(R.string.uds_format, stock))
+                        else -> Triple(StockEmptyBg, StockEmpty, stringResource(R.string.stock_out_badge))
                     }
 
                     ElevatedCard(
@@ -298,7 +300,7 @@ fun AddProductScreen(
                         imageBytes = bytes
                         imagePreviewUri = uri
                     } catch (e: Exception) {
-                        Toast.makeText(context, "Error procesando imagen: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.process_image_error, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
                     } finally {
                         ImageUploadHelper.clearCropCache(context)
                     }
@@ -308,7 +310,7 @@ fun AddProductScreen(
             ImageUploadHelper.clearCropCache(context)
             val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
             if (result.error != null && !isCancelled) {
-                Toast.makeText(context, "Error de recorte: ${result.error?.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.crop_error_msg, result.error?.message ?: ""), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -318,13 +320,13 @@ fun AddProductScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             if (!ImageUploadHelper.isWithinSizeLimit(context, uri)) {
-                Toast.makeText(context, "La imagen supera el límite de 5 MB", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.image_limit_error), Toast.LENGTH_SHORT).show()
             } else {
                 val options = ImageUploadHelper.buildCropOptions(
                     context = context,
                     aspectRatioX = 1,
                     aspectRatioY = 1,
-                    title = "Recortar Foto de Producto"
+                    title = context.getString(R.string.crop_product_title)
                 )
                 cropProductImageLauncher.launch(CropImageContractOptions(uri, options))
             }
@@ -346,10 +348,10 @@ fun AddProductScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Nuevo Producto", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.new_product), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -369,7 +371,7 @@ fun AddProductScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Ingresa la información básica del producto o servicio",
+                text = stringResource(R.string.add_product_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.Start)
@@ -386,7 +388,7 @@ fun AddProductScreen(
                         tipoItem = "PRODUCTO"
                         controlarStock = true
                     },
-                    label = { Text("Producto Físico") },
+                    label = { Text(stringResource(R.string.physical_product)) },
                     leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp)
@@ -398,7 +400,7 @@ fun AddProductScreen(
                         controlarStock = false
                         agregarStockInicial = false
                     },
-                    label = { Text("Servicio / Intangible") },
+                    label = { Text(stringResource(R.string.service_intangible)) },
                     leadingIcon = { Icon(Icons.Filled.DesignServices, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp)
@@ -418,8 +420,8 @@ fun AddProductScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("Controlar inventario y lotes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text("Monitorea stock, compras y vencimientos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.control_inventory_lots), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.control_inventory_lots_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Switch(
                                 checked = controlarStock,
@@ -448,7 +450,7 @@ fun AddProductScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Agregar stock inicial (Lote #1) al guardar",
+                                    text = stringResource(R.string.add_initial_stock_lote),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -473,7 +475,7 @@ fun AddProductScreen(
                     if (imagePreviewUri != null) {
                         AsyncImage(
                             model = imagePreviewUri,
-                            contentDescription = "Foto del producto",
+                            contentDescription = stringResource(R.string.product_photo),
                             modifier = Modifier
                                 .size(64.dp)
                                 .clip(RoundedCornerShape(12.dp)),
@@ -481,7 +483,7 @@ fun AddProductScreen(
                         )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Foto seleccionada", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.photo_selected), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(
                                     onClick = {
@@ -491,7 +493,7 @@ fun AddProductScreen(
                                     },
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
-                                    Text("Cambiar", style = MaterialTheme.typography.labelMedium)
+                                    Text(stringResource(R.string.change), style = MaterialTheme.typography.labelMedium)
                                 }
                                 TextButton(
                                     onClick = {
@@ -501,7 +503,7 @@ fun AddProductScreen(
                                     contentPadding = PaddingValues(0.dp),
                                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                                 ) {
-                                    Text("Quitar", style = MaterialTheme.typography.labelMedium)
+                                    Text(stringResource(R.string.remove), style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
@@ -522,8 +524,8 @@ fun AddProductScreen(
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Foto del producto", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("Opcional (1:1, máx 5 MB)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.product_photo), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.photo_optional_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         OutlinedButton(
                             onClick = {
@@ -533,7 +535,7 @@ fun AddProductScreen(
                             },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Seleccionar")
+                            Text(stringResource(R.string.select))
                         }
                     }
                 }
@@ -567,7 +569,7 @@ fun AddProductScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Cerrar",
+                                contentDescription = stringResource(R.string.close_cd),
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -579,7 +581,7 @@ fun AddProductScreen(
             OutlinedTextField(
                 value = nombre,
                 onValueChange = { nombre = it },
-                label = { Text("Nombre del Producto *") },
+                label = { Text(stringResource(R.string.product_name_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null) },
                 singleLine = true,
@@ -589,7 +591,7 @@ fun AddProductScreen(
             OutlinedTextField(
                 value = categoria,
                 onValueChange = { categoria = it },
-                label = { Text("Categoría (ej: Bebidas, Limpieza, Farmacia) *") },
+                label = { Text(stringResource(R.string.category_hint_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Category, contentDescription = null) },
                 singleLine = true,
@@ -599,30 +601,40 @@ fun AddProductScreen(
             OutlinedTextField(
                 value = precioVenta,
                 onValueChange = { precioVenta = it },
-                label = { Text(if (tipoItem == "SERVICIO") "Precio Sugerido (${currency.simbolo})" else "Precio de Venta Sugerido (${currency.simbolo}) *") },
+                label = {
+                    Text(
+                        if (tipoItem == "SERVICIO") stringResource(R.string.suggested_price_service, currency.simbolo)
+                        else stringResource(R.string.suggested_price_product, currency.simbolo)
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(12.dp),
-                supportingText = { Text(if (tipoItem == "SERVICIO") "Opcional (dejar vacío o 0 para fijar precio en cada venta)" else "Precio unitario para venta al público (POS)") }
+                supportingText = {
+                    Text(
+                        if (tipoItem == "SERVICIO") stringResource(R.string.service_price_support)
+                        else stringResource(R.string.product_price_support)
+                    )
+                }
             )
 
             OutlinedTextField(
                 value = codigoBarras,
                 onValueChange = { codigoBarras = it },
-                label = { Text("Código de Barras") },
+                label = { Text(stringResource(R.string.barcode_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = onNavigateToScanner) {
-                        Icon(Icons.Filled.PhotoCamera, contentDescription = "Escanear con cámara", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.scan_camera_cd), tint = MaterialTheme.colorScheme.primary)
                     }
                 },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = RoundedCornerShape(12.dp),
-                supportingText = { Text("Opcional o auto-generado al escanear") }
+                supportingText = { Text(stringResource(R.string.barcode_support)) }
             )
 
             Spacer(modifier = Modifier.weight(1f))
@@ -656,7 +668,7 @@ fun AddProductScreen(
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = if (tipoItem == "PRODUCTO" && controlarStock && agregarStockInicial) "Continuar a Lote #1" else "Guardar Producto",
+                    text = if (tipoItem == "PRODUCTO" && controlarStock && agregarStockInicial) stringResource(R.string.continue_to_lote1) else stringResource(R.string.save_product),
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -673,6 +685,7 @@ fun AddLoteScreen(
 ) {
     val productos by viewModel.baseProductosConStock.collectAsStateWithLifecycle()
     val operationError by viewModel.operationError.collectAsStateWithLifecycle()
+    val canViewFinancialCosts by viewModel.canViewFinancialCosts.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
         onDispose {
@@ -694,9 +707,10 @@ fun AddLoteScreen(
         }
     }
 
+    val defaultReason = stringResource(R.string.lote_default_reason)
     var cantidad by rememberSaveable { mutableStateOf("") }
     var costoTotalLote by rememberSaveable { mutableStateOf("") }
-    var motivo by rememberSaveable { mutableStateOf("Compra inicial / Abastecimiento") }
+    var motivo by rememberSaveable { mutableStateOf(defaultReason) }
 
     // Estado del selector de fecha de vencimiento (M3 DatePicker en UTC)
     var selectedFechaVencimiento by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -744,12 +758,12 @@ fun AddLoteScreen(
                     selectedFechaVencimiento = datePickerState.selectedDateMillis
                     showDatePicker = false
                 }) {
-                    Text("Aceptar")
+                    Text(stringResource(R.string.accept))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         ) {
@@ -760,10 +774,10 @@ fun AddLoteScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ingreso de Lote (Abastecimiento)", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.add_lote_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -809,7 +823,7 @@ fun AddLoteScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Cerrar",
+                                contentDescription = stringResource(R.string.close_cd),
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -831,25 +845,25 @@ fun AddLoteScreen(
                         }
                         expanded = true
                     },
-                    label = { Text("Producto a Abastecer *") },
-                    placeholder = { Text("Escribe al menos 3 letras para buscar...") },
+                    label = { Text(stringResource(R.string.lote_product_to_stock)) },
+                    placeholder = { Text(stringResource(R.string.lote_search_min_chars)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (selectedProducto != null) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = "Seleccionado", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.CheckCircle, contentDescription = stringResource(R.string.currency_selected_cd), tint = MaterialTheme.colorScheme.primary)
                         } else {
                             ExposedDropdownMenuDefaults.TrailingIcon(expanded = shouldShowMenu)
                         }
                     },
                     supportingText = {
                         if (selectedProducto != null) {
-                            Text("✓ Producto seleccionado correctamente", color = MaterialTheme.colorScheme.primary)
+                            Text(stringResource(R.string.lote_search_selected), color = MaterialTheme.colorScheme.primary)
                         } else if (isQueryTooShort) {
-                            Text("Escribe al menos 3 letras para buscar el producto", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.lote_search_min_hint), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         } else if (productoQuery.trim().length >= 3 && filteredProducts.isEmpty()) {
-                            Text("No se encontraron coincidencias para '$productoQuery'", color = MaterialTheme.colorScheme.error)
+                            Text(stringResource(R.string.lote_search_none, productoQuery), color = MaterialTheme.colorScheme.error)
                         } else if (productoQuery.trim().length >= 3) {
-                            Text("${filteredProducts.size} coincidencias encontradas", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.lote_search_matches, filteredProducts.size), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     },
                     singleLine = true,
@@ -869,7 +883,7 @@ fun AddLoteScreen(
                                 Column {
                                     Text(item.producto.nombre, fontWeight = FontWeight.SemiBold)
                                     Text(
-                                        text = "Código: ${item.producto.codigo_barras.ifBlank { "S/C" }} • Stock actual: ${item.stockTotal} uds",
+                                        text = stringResource(R.string.lote_barcode_stock_fmt, item.producto.codigo_barras.ifBlank { "S/C" }, item.stockTotal),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -892,21 +906,23 @@ fun AddLoteScreen(
                 OutlinedTextField(
                     value = cantidad,
                     onValueChange = { cantidad = it },
-                    label = { Text("Cantidad (uds) *") },
+                    label = { Text(stringResource(R.string.lote_qty_label)) },
                     modifier = Modifier.weight(1f),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     shape = RoundedCornerShape(12.dp),
                     leadingIcon = { Icon(Icons.Filled.Layers, contentDescription = null) }
                 )
-                OutlinedTextField(
-                    value = costoTotalLote,
-                    onValueChange = { costoTotalLote = it },
-                    label = { Text("Costo Total Lote (${currency.simbolo}) *") },
-                    modifier = Modifier.weight(1f),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    shape = RoundedCornerShape(12.dp),
-                    leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
-                )
+                if (canViewFinancialCosts) {
+                    OutlinedTextField(
+                        value = costoTotalLote,
+                        onValueChange = { costoTotalLote = it },
+                        label = { Text(stringResource(R.string.lote_total_cost_input, currency.simbolo)) },
+                        modifier = Modifier.weight(1f),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        shape = RoundedCornerShape(12.dp),
+                        leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) }
+                    )
+                }
             }
 
             // Selector interactivo de Fecha de Vencimiento (Regla FEFO)
@@ -929,26 +945,26 @@ fun AddLoteScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Fecha de Vencimiento (Regla FEFO)",
+                            text = stringResource(R.string.lote_exp_date_fefo),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = selectedFechaVencimiento?.let { dateFormat.format(Date(it)) } ?: "Sin fecha de caducidad (No perecedero)",
+                            text = selectedFechaVencimiento?.let { dateFormat.format(Date(it)) } ?: stringResource(R.string.lote_no_expiry_nonperishable),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     if (selectedFechaVencimiento != null) {
                         IconButton(onClick = { selectedFechaVencimiento = null }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Quitar fecha")
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.remove_date_cd))
                         }
                     } else {
                         FilledTonalButton(
                             onClick = { showDatePicker = true },
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Asignar")
+                            Text(stringResource(R.string.assign))
                         }
                     }
                 }
@@ -957,57 +973,60 @@ fun AddLoteScreen(
             OutlinedTextField(
                 value = motivo,
                 onValueChange = { motivo = it },
-                label = { Text("Motivo / Proveedor") },
+                label = { Text(stringResource(R.string.lote_reason_supplier)) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
                 leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) }
             )
 
-            // Tarjeta de Cálculo Dinámico de Costo Unitario e Inversión
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                )
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            if (canViewFinancialCosts) {
+                // Tarjeta de Cálculo Dinámico de Costo Unitario e Inversión
+                ElevatedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
+                    )
                 ) {
-                    Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.lote_calc_unit_cost),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Text(
+                                text = if (qty > 0) stringResource(R.string.lote_calc_per_unit, formatMoney(unitCostCalculated, currency), qty) else stringResource(R.string.lote_calc_prompt),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
-                            text = "Costo Unitario Calculado",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = if (qty > 0) "${formatMoney(unitCostCalculated, currency)} por unidad ($qty uds)" else "Ingresa cantidad y costo total",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = formatMoney(totalCost, currency),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
-                    Text(
-                        text = formatMoney(totalCost, currency),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                 }
             }
 
             Spacer(modifier = Modifier.weight(1f))
 
+            val effectiveTotalCost = if (canViewFinancialCosts) totalCost else 0.0
             Button(
                 onClick = {
                     val prodId = selectedProducto?.id_producto ?: return@Button
                     viewModel.addLote(
                         idProducto = prodId,
                         cantidad = qty,
-                        costoTotalLote = totalCost,
+                        costoTotalLote = effectiveTotalCost,
                         fechaVencimiento = selectedFechaVencimiento,
                         motivo = motivo,
                         onSuccess = onNavigateBack
@@ -1017,11 +1036,11 @@ fun AddLoteScreen(
                     .fillMaxWidth()
                     .height(52.dp),
                 shape = RoundedCornerShape(14.dp),
-                enabled = selectedProducto != null && qty > 0 && totalCost >= 0.0
+                enabled = selectedProducto != null && qty > 0 && effectiveTotalCost >= 0.0
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Guardar Lote de Mercancía", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.lote_save_btn), style = MaterialTheme.typography.titleMedium)
             }
         }
     }

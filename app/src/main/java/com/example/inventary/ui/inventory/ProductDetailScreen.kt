@@ -12,9 +12,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.ui.components.ProductThumbnail
 import com.example.inventary.ui.theme.StockEmpty
 import com.example.inventary.ui.theme.StockEmptyBg
@@ -48,8 +50,8 @@ fun ProductDetailScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Eliminar Producto") },
-            text = { Text("¿Estás seguro de que deseas eliminar este producto? Se eliminarán también los lotes y registros asociados a él.") },
+            title = { Text(stringResource(R.string.delete_product_title)) },
+            text = { Text(stringResource(R.string.delete_product_msg)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -58,12 +60,12 @@ fun ProductDetailScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Eliminar")
+                    Text(stringResource(R.string.delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -72,26 +74,26 @@ fun ProductDetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Detalle de Producto", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.product_detail_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 actions = {
                     if (canModifyStock) {
                         IconButton(onClick = { onNavigateToEdit(productoId) }) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Editar")
+                            Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.edit))
                         }
                         IconButton(onClick = { showMenu = !showMenu }) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Opciones")
+                            Icon(Icons.Filled.MoreVert, contentDescription = stringResource(R.string.options_cd))
                         }
                         DropdownMenu(
                             expanded = showMenu,
                             onDismissRequest = { showMenu = false }
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Editar") },
+                                text = { Text(stringResource(R.string.edit)) },
                                 leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
@@ -100,7 +102,7 @@ fun ProductDetailScreen(
                             )
                             if (canManageDestructiveActions) {
                                 DropdownMenuItem(
-                                    text = { Text("Eliminar", color = MaterialTheme.colorScheme.error) },
+                                    text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
                                     leadingIcon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
                                     onClick = {
                                         showMenu = false
@@ -125,14 +127,14 @@ fun ProductDetailScreen(
         ) {
             if (productoConStock == null) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("Producto no encontrado o eliminado.")
+                    Text(stringResource(R.string.product_not_found))
                 }
             } else {
                 val stock = productoConStock.stockTotal
                 val (stockBg, stockColor, stockLabel) = when {
-                    stock > 5 -> Triple(StockGoodBg, StockGood, "Stock Disponible")
-                    stock in 1..5 -> Triple(StockLowBg, StockLow, "Stock Bajo")
-                    else -> Triple(StockEmptyBg, StockEmpty, "Agotado")
+                    stock > 5 -> Triple(StockGoodBg, StockGood, stringResource(R.string.stock_available_label))
+                    stock in 1..5 -> Triple(StockLowBg, StockLow, stringResource(R.string.stock_low_label))
+                    else -> Triple(StockEmptyBg, StockEmpty, stringResource(R.string.stock_out_badge))
                 }
 
                 Column(
@@ -170,13 +172,13 @@ fun ProductDetailScreen(
                                         if (productoConStock.producto.tipo_item == "SERVICIO") {
                                             SuggestionChip(
                                                 onClick = {},
-                                                label = { Text("Servicio") },
+                                                label = { Text(stringResource(R.string.item_type_service)) },
                                                 icon = { Icon(Icons.Filled.DesignServices, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                             )
                                         } else if (!productoConStock.producto.controlar_stock) {
                                             SuggestionChip(
                                                 onClick = {},
-                                                label = { Text("Sin control de stock") },
+                                                label = { Text(stringResource(R.string.no_stock_control_badge)) },
                                                 icon = { Icon(Icons.Filled.AllInclusive, contentDescription = null, modifier = Modifier.size(16.dp)) }
                                             )
                                         }
@@ -214,7 +216,7 @@ fun ProductDetailScreen(
                                         )
                                     }
                                     Text(
-                                        text = "$stock unidades",
+                                        text = stringResource(R.string.stock_units_full, stock),
                                         style = MaterialTheme.typography.titleLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = stockColor
@@ -243,14 +245,14 @@ fun ProductDetailScreen(
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            text = if (productoConStock.producto.tipo_item == "SERVICIO") "Servicio Activo" else "Sin Control de Stock",
+                                            text = if (productoConStock.producto.tipo_item == "SERVICIO") stringResource(R.string.service_active_badge) else stringResource(R.string.no_stock_control_title),
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold,
                                             color = if (productoConStock.producto.tipo_item == "SERVICIO") MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
                                         )
                                     }
                                     Text(
-                                        text = "Ilimitado",
+                                        text = stringResource(R.string.unlimited_label),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = if (productoConStock.producto.tipo_item == "SERVICIO") MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
@@ -279,7 +281,7 @@ fun ProductDetailScreen(
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column {
                                         Text(
-                                            text = "Precio de Venta Sugerido (PVP)",
+                                            text = stringResource(R.string.pvp_label),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
@@ -315,12 +317,12 @@ fun ProductDetailScreen(
                                     Spacer(modifier = Modifier.width(12.dp))
                                     Column {
                                         Text(
-                                            text = "Código de Barras",
+                                            text = stringResource(R.string.barcode_label),
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                            text = productoConStock.producto.codigo_barras.ifEmpty { "Sin código asignado" },
+                                            text = productoConStock.producto.codigo_barras.ifEmpty { stringResource(R.string.no_barcode_assigned) },
                                             style = MaterialTheme.typography.titleMedium,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -344,7 +346,7 @@ fun ProductDetailScreen(
                         ) {
                             Icon(Icons.Filled.Delete, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Eliminar")
+                            Text(stringResource(R.string.delete))
                         }
                         Button(
                             onClick = { onNavigateToEdit(productoId) },
@@ -355,7 +357,7 @@ fun ProductDetailScreen(
                         ) {
                             Icon(Icons.Filled.Edit, contentDescription = null)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Editar")
+                            Text(stringResource(R.string.edit))
                         }
                     }
                 }

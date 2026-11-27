@@ -42,12 +42,14 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import com.example.inventary.R
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
@@ -100,16 +102,19 @@ fun BarcodeScannerScreen(
                         vibratePhone(context)
                         onBarcodeScanned(code)
                     } else {
-                        galleryFeedbackMessage = "No se detectó ningún código de barras o QR en la imagen seleccionada."
+                        galleryFeedbackMessage = context.getString(R.string.scanner_no_barcode)
                     }
                 }
                 .addOnFailureListener { e ->
                     isProcessingGallery = false
-                    galleryFeedbackMessage = "Error al procesar la imagen: ${e.localizedMessage ?: "Formato no válido"}"
+                    galleryFeedbackMessage = context.getString(
+                        R.string.scanner_process_err,
+                        e.localizedMessage ?: context.getString(R.string.scanner_invalid_format)
+                    )
                 }
         } catch (e: Exception) {
             isProcessingGallery = false
-            galleryFeedbackMessage = "No se pudo cargar la imagen seleccionada."
+            galleryFeedbackMessage = context.getString(R.string.scanner_load_err)
         }
     }
 
@@ -208,7 +213,7 @@ fun BarcodeScannerScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Cerrar",
+                                contentDescription = stringResource(R.string.close_cd),
                                 modifier = Modifier.size(16.dp),
                                 tint = MaterialTheme.colorScheme.onErrorContainer
                             )
@@ -236,7 +241,7 @@ fun BarcodeScannerScreen(
                         ) {
                             CircularProgressIndicator(modifier = Modifier.size(28.dp))
                             Text(
-                                text = "Buscando código en la imagen...",
+                                text = stringResource(R.string.scanner_searching_img),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -357,7 +362,7 @@ private fun CameraPreviewWithOverlay(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Regresar",
+                    contentDescription = stringResource(R.string.back_cd),
                     tint = Color.White
                 )
             }
@@ -371,7 +376,7 @@ private fun CameraPreviewWithOverlay(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.PhotoLibrary,
-                        contentDescription = "Importar desde Galería",
+                        contentDescription = stringResource(R.string.scanner_import_gallery),
                         tint = Color.White
                     )
                 }
@@ -388,7 +393,7 @@ private fun CameraPreviewWithOverlay(
                 ) {
                     Icon(
                         imageVector = if (isTorchEnabled) Icons.Filled.FlashOn else Icons.Filled.FlashOff,
-                        contentDescription = "Alternar Linterna",
+                        contentDescription = stringResource(R.string.scanner_toggle_torch_cd),
                         tint = if (isTorchEnabled) Color.Yellow else Color.White
                     )
                 }
@@ -420,7 +425,7 @@ private fun CameraPreviewWithOverlay(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Importar desde Galería",
+                    text = stringResource(R.string.scanner_import_gallery),
                     fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -433,7 +438,7 @@ private fun CameraPreviewWithOverlay(
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "O enfoca el código dentro del recuadro",
+                    text = stringResource(R.string.scanner_focus_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.White.copy(alpha = 0.9f),
                     fontWeight = FontWeight.Medium
@@ -566,7 +571,7 @@ private fun CameraPermissionDeniedContent(
         Spacer(modifier = Modifier.height(20.dp))
 
         Text(
-            text = "Permiso de Cámara Requerido",
+            text = stringResource(R.string.scanner_perm_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onBackground
@@ -575,7 +580,7 @@ private fun CameraPermissionDeniedContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Inventary necesita acceder a la cámara para escanear en tiempo real, o puedes importar una foto directamente desde tu galería.",
+            text = stringResource(R.string.scanner_perm_desc),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center
@@ -590,7 +595,7 @@ private fun CameraPermissionDeniedContent(
                 .fillMaxWidth()
                 .height(48.dp)
         ) {
-            Text("Conceder Permiso de Cámara")
+            Text(stringResource(R.string.scanner_grant_perm_btn))
         }
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -604,13 +609,13 @@ private fun CameraPermissionDeniedContent(
         ) {
             Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
             Spacer(modifier = Modifier.width(8.dp))
-            Text("Importar desde Galería")
+            Text(stringResource(R.string.scanner_import_gallery))
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
         TextButton(onClick = onClose) {
-            Text("Cancelar")
+            Text(stringResource(R.string.cancel))
         }
     }
 }

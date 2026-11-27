@@ -19,11 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
+import com.example.inventary.R
 import com.example.inventary.data.dao.MonedaDao
 import com.example.inventary.data.entity.Moneda
 import com.example.inventary.ui.components.CurrencyPickerDialog
@@ -42,6 +44,7 @@ fun BusinessOnboardingScreen(
     val userBusinesses by viewModel.userBusinesses.collectAsStateWithLifecycle()
     val actionState by viewModel.actionState.collectAsStateWithLifecycle()
     val busyMessage by viewModel.busyMessage.collectAsStateWithLifecycle()
+    val isLoadingMonedas by viewModel.isLoadingMonedas.collectAsStateWithLifecycle()
     val monedasList by monedaDao.getAllMonedas().collectAsStateWithLifecycle(initialValue = emptyList())
 
     var showCreateDialog by rememberSaveable { mutableStateOf(false) }
@@ -50,6 +53,16 @@ fun BusinessOnboardingScreen(
     var nuevoNombreNegocio by rememberSaveable { mutableStateOf("") }
     var selectedMonedaCodigo by rememberSaveable { mutableStateOf<String?>(null) }
     var codigoInvitacionInput by rememberSaveable { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        viewModel.cargarMonedasDisponibles()
+    }
+
+    LaunchedEffect(showCurrencyPicker, monedasList.isEmpty()) {
+        if (showCurrencyPicker && monedasList.isEmpty()) {
+            viewModel.cargarMonedasDisponibles()
+        }
+    }
 
     LaunchedEffect(monedasList) {
         if (selectedMonedaCodigo == null && monedasList.isNotEmpty()) {
@@ -62,19 +75,6 @@ fun BusinessOnboardingScreen(
             ?: monedasList.find { it.codigo_iso.equals("USD", ignoreCase = true) }
     }
 
-    // Modal Picker de Moneda
-    if (showCurrencyPicker) {
-        CurrencyPickerDialog(
-            monedasList = monedasList,
-            selectedCodigoIso = selectedMoneda?.codigo_iso ?: "USD",
-            onMonedaSelected = { moneda ->
-                selectedMonedaCodigo = moneda.codigo_iso
-                showCurrencyPicker = false
-            },
-            onDismissRequest = { showCurrencyPicker = false }
-        )
-    }
-
     // Diálogo para Crear Negocio
     if (showCreateDialog) {
         AlertDialog(
@@ -83,25 +83,25 @@ fun BusinessOnboardingScreen(
                 viewModel.clearError()
             },
             icon = { Icon(Icons.Filled.AddBusiness, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Crear mi Negocio", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.create_business_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "Ingresa el nombre de tu establecimiento (bodega, farmacia, tienda, minimarket):",
+                        text = stringResource(R.string.create_business_desc),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     OutlinedTextField(
                         value = nuevoNombreNegocio,
                         onValueChange = { nuevoNombreNegocio = it },
-                        label = { Text("Nombre del Negocio *") },
-                        placeholder = { Text("Ej: Bodega San Juan") },
+                        label = { Text(stringResource(R.string.business_name_label)) },
+                        placeholder = { Text(stringResource(R.string.business_name_placeholder)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
                     )
 
                     Text(
-                        text = "Moneda del Negocio",
+                        text = stringResource(R.string.business_currency_label),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -137,7 +137,7 @@ fun BusinessOnboardingScreen(
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(
-                                        text = "${selectedMoneda?.nombre ?: "Dólar estadounidense"} (${selectedMoneda?.codigo_iso ?: "USD"})",
+                                        text = "${selectedMoneda?.nombre ?: "US Dollar"} (${selectedMoneda?.codigo_iso ?: "USD"})",
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -149,7 +149,7 @@ fun BusinessOnboardingScreen(
                                 }
                             }
                             TextButton(onClick = { showCurrencyPicker = true }) {
-                                Text("Cambiar")
+                                Text(stringResource(R.string.change))
                             }
                         }
                     }
@@ -170,15 +170,30 @@ fun BusinessOnboardingScreen(
                     if (actionState is BusinessActionState.Loading) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
                     } else {
-                        Text("Crear y Empezar")
+                        Text(stringResource(R.string.create_and_start))
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
+        )
+    }
+
+    // Modal Picker de Moneda (declarado tras showCreateDialog para quedar siempre por encima)
+    if (showCurrencyPicker) {
+        CurrencyPickerDialog(
+            monedasList = monedasList,
+            selectedCodigoIso = selectedMoneda?.codigo_iso ?: selectedMonedaCodigo ?: "USD",
+            isLoading = isLoadingMonedas,
+            onRetryLoad = { viewModel.cargarMonedasDisponibles() },
+            onMonedaSelected = { moneda ->
+                selectedMonedaCodigo = moneda.codigo_iso
+                showCurrencyPicker = false
+            },
+            onDismissRequest = { showCurrencyPicker = false }
         )
     }
 
@@ -190,18 +205,18 @@ fun BusinessOnboardingScreen(
                 viewModel.clearError()
             },
             icon = { Icon(Icons.Filled.GroupAdd, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("Unirme a un Negocio", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.join_business_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Pide al administrador o propietario el código de invitación (formato INV-XXXXXX):",
+                        text = stringResource(R.string.join_business_desc),
                         style = MaterialTheme.typography.bodyMedium
                     )
                     OutlinedTextField(
                         value = codigoInvitacionInput,
                         onValueChange = { codigoInvitacionInput = it.uppercase() },
-                        label = { Text("Código de Invitación *") },
-                        placeholder = { Text("Ej: INV-8492A1") },
+                        label = { Text(stringResource(R.string.invite_code_label)) },
+                        placeholder = { Text(stringResource(R.string.invite_code_placeholder)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         shape = RoundedCornerShape(12.dp)
@@ -222,13 +237,13 @@ fun BusinessOnboardingScreen(
                     if (actionState is BusinessActionState.Loading) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.onPrimary)
                     } else {
-                        Text("Unirme")
+                        Text(stringResource(R.string.join_btn))
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showJoinDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -237,10 +252,10 @@ fun BusinessOnboardingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Espacio de Trabajo", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.workspace_title), fontWeight = FontWeight.Bold) },
                 actions = {
                     IconButton(onClick = onLogout) {
-                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = "Cerrar Sesión")
+                        Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = stringResource(R.string.nav_logout))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -275,14 +290,14 @@ fun BusinessOnboardingScreen(
                     }
                     Spacer(modifier = Modifier.height(14.dp))
                     Text(
-                        text = "Selecciona o Crea tu Negocio",
+                        text = stringResource(R.string.select_or_create_business),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "El inventario, los lotes y las ventas se gestionan de forma compartida por negocio.",
+                        text = stringResource(R.string.workspace_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -315,7 +330,7 @@ fun BusinessOnboardingScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             IconButton(onClick = { viewModel.clearError() }, modifier = Modifier.size(24.dp)) {
-                                Icon(Icons.Filled.Close, contentDescription = "Cerrar", tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(16.dp))
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.close_cd), tint = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -326,7 +341,7 @@ fun BusinessOnboardingScreen(
             if (userBusinesses.isNotEmpty()) {
                 item {
                     Text(
-                        text = "Tus Negocios (${userBusinesses.size})",
+                        text = stringResource(R.string.your_businesses_count, userBusinesses.size),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -410,7 +425,7 @@ fun BusinessOnboardingScreen(
                             IconButton(onClick = { viewModel.seleccionarNegocio(item, onBusinessSelected) }) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                                    contentDescription = "Ingresar",
+                                    contentDescription = stringResource(R.string.enter_business_cd),
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -423,7 +438,7 @@ fun BusinessOnboardingScreen(
             item {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Otras Opciones",
+                    text = stringResource(R.string.other_options),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -439,7 +454,7 @@ fun BusinessOnboardingScreen(
                 ) {
                     Icon(Icons.Filled.AddBusiness, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Crear un Nuevo Negocio", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.create_new_business), style = MaterialTheme.typography.titleMedium)
                 }
             }
 
@@ -453,7 +468,7 @@ fun BusinessOnboardingScreen(
                 ) {
                     Icon(Icons.Filled.GroupAdd, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Unirme con Código de Invitación", style = MaterialTheme.typography.titleMedium)
+                    Text(stringResource(R.string.join_with_code), style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,10 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -272,7 +273,7 @@ class MainActivity : AppCompatActivity() {
                     val context = LocalContext.current
                     val currentBackStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = currentBackStackEntry?.destination?.route
-                    val isAuthScreen = currentRoute in listOf("login", "register", "business_onboarding")
+                    val isAuthScreen = currentRoute == null || currentRoute in listOf("login", "register", "business_onboarding")
                     val showBottomBar = currentRoute in listOf("home", "inventory", "lotes", "sales")
                     val sharedInventoryViewModel: InventoryViewModel = viewModel(factory = inventoryFactory)
                     val sharedSalesViewModel: SalesViewModel = viewModel(factory = salesFactory)
@@ -280,29 +281,59 @@ class MainActivity : AppCompatActivity() {
                     val activeNegocioRol by sessionManager.activeNegocioRol.collectAsState(initial = null)
                     val activeNegocioLogoUrl by sessionManager.activeNegocioLogoUrl.collectAsState(initial = null)
                     val canModifyStock = activeNegocioRol?.uppercase() != "VISITANTE"
+                    val canViewFinancialCosts = activeNegocioRol?.uppercase() in setOf("PROPIETARIO", "ADMIN")
 
-                    LaunchedEffect(currentRoute) {
-                        if (drawerState.isOpen) {
+                    LaunchedEffect(isAuthScreen) {
+                        if (isAuthScreen && drawerState.isOpen) {
                             drawerState.close()
                         }
                     }
 
                     val navigateTab: (String) -> Unit = { route ->
                         if (currentRoute != route) {
+                            val hasHome = runCatching { navController.getBackStackEntry("home") }.isSuccess
                             if (route == "home") {
-                                val popped = navController.popBackStack("home", inclusive = false)
-                                if (!popped) {
+                                if (hasHome) {
+                                    navController.popBackStack("home", inclusive = false)
+                                } else {
                                     navController.navigate("home") {
                                         launchSingleTop = true
                                     }
                                 }
                             } else {
                                 navController.navigate(route) {
-                                    popUpTo("home") {
-                                        saveState = true
+                                    if (hasHome) {
+                                        popUpTo("home") {
+                                            saveState = true
+                                        }
                                     }
                                     launchSingleTop = true
-                                    restoreState = true
+                                    restoreState = hasHome
+                                }
+                            }
+                        }
+                    }
+
+                    val closeDrawerAndRun: (suspend () -> Unit) -> Unit = { action ->
+                        scope.launch {
+                            if (drawerState.isOpen) {
+                                drawerState.close()
+                            }
+                            action()
+                        }
+                    }
+
+                    val navigateDrawerSecondary: (String) -> Unit = { route ->
+                        closeDrawerAndRun {
+                            if (currentRoute != route) {
+                                val hasHome = runCatching { navController.getBackStackEntry("home") }.isSuccess
+                                navController.navigate(route) {
+                                    if (hasHome) {
+                                        popUpTo("home") {
+                                            saveState = false
+                                        }
+                                    }
+                                    launchSingleTop = true
                                 }
                             }
                         }
@@ -312,26 +343,32 @@ class MainActivity : AppCompatActivity() {
                         drawerState = drawerState,
                         gesturesEnabled = !isAuthScreen && (currentRoute?.startsWith("scanner") != true),
                         drawerContent = {
-                            if (!isAuthScreen) {
-                                val currentUser by sharedInventoryViewModel.currentUser.collectAsState()
-                                val activeNegocioNombre by sessionManager.activeNegocioNombre.collectAsState(initial = null)
-                                val activeNegocioRol by sessionManager.activeNegocioRol.collectAsState(initial = null)
-                                val activeNegocioCodigo by sessionManager.activeNegocioCodigo.collectAsState(initial = null)
+                            val currentUser by sharedInventoryViewModel.currentUser.collectAsState()
+                            val activeNegocioNombre by sessionManager.activeNegocioNombre.collectAsState(initial = null)
+                            val activeNegocioCodigo by sessionManager.activeNegocioCodigo.collectAsState(initial = null)
 
-                                ModalDrawerSheet(
-                                    modifier = Modifier.verticalScroll(rememberScrollState())
-                                ) {
-                                    Spacer(Modifier.height(16.dp))
-                                    Row(
+                            ModalDrawerSheet {
+                                if (!isAuthScreen) {
+                                    Column(
                                         modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clickable {
-                                                scope.launch { drawerState.close() }
-                                                navController.navigate("profile")
-                                            }
-                                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .fillMaxHeight()
+                                            .navigationBarsPadding()
                                     ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .verticalScroll(rememberScrollState())
+                                        ) {
+                                            Spacer(Modifier.height(16.dp))
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clickable {
+                                                        navigateDrawerSecondary("profile")
+                                                    }
+                                                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
                                         Box(
                                             modifier = Modifier
                                                 .size(52.dp)
@@ -360,14 +397,14 @@ class MainActivity : AppCompatActivity() {
                                         Column(modifier = Modifier.weight(1f)) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
-                                                    text = currentUser?.nombre_usuario ?: "Usuario",
+                                                    text = currentUser?.nombre_usuario ?: stringResource(R.string.default_user),
                                                     style = MaterialTheme.typography.titleMedium,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Spacer(Modifier.width(4.dp))
                                                 Icon(
                                                     Icons.Filled.Edit,
-                                                    contentDescription = "Editar Perfil",
+                                                    contentDescription = stringResource(R.string.drawer_edit_profile_cd),
                                                     modifier = Modifier.size(14.dp),
                                                     tint = MaterialTheme.colorScheme.primary
                                                 )
@@ -428,7 +465,7 @@ class MainActivity : AppCompatActivity() {
                                                         color = MaterialTheme.colorScheme.primaryContainer
                                                     ) {
                                                         Text(
-                                                            text = (activeNegocioRol ?: "MIEMBRO").uppercase(),
+                                                            text = (activeNegocioRol ?: stringResource(R.string.default_role_member)).uppercase(),
                                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             fontWeight = FontWeight.Bold,
@@ -444,22 +481,22 @@ class MainActivity : AppCompatActivity() {
                                                         modifier = Modifier.fillMaxWidth()
                                                     ) {
                                                         Text(
-                                                            text = "Código: $activeNegocioCodigo",
+                                                            text = stringResource(R.string.drawer_code_label, activeNegocioCodigo ?: ""),
                                                             style = MaterialTheme.typography.labelSmall,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                         IconButton(
                                                             onClick = {
                                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                                                val clip = ClipData.newPlainText("Código Negocio", activeNegocioCodigo)
+                                                                val clip = ClipData.newPlainText("Invite Code", activeNegocioCodigo)
                                                                 clipboard.setPrimaryClip(clip)
-                                                                Toast.makeText(context, "Código copiado: $activeNegocioCodigo", Toast.LENGTH_SHORT).show()
+                                                                Toast.makeText(context, context.getString(R.string.drawer_code_copied, activeNegocioCodigo ?: ""), Toast.LENGTH_SHORT).show()
                                                             },
                                                             modifier = Modifier.size(24.dp)
                                                         ) {
                                                             Icon(
                                                                 Icons.Filled.ContentCopy,
-                                                                contentDescription = "Copiar código",
+                                                                contentDescription = stringResource(R.string.drawer_copy_code_cd),
                                                                 modifier = Modifier.size(14.dp),
                                                                 tint = MaterialTheme.colorScheme.primary
                                                             )
@@ -471,133 +508,112 @@ class MainActivity : AppCompatActivity() {
                                     }
                                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.Dashboard, contentDescription = null) },
-                                        label = { Text("Inicio / Dashboard") },
-                                        selected = currentRoute == "home",
-                                        onClick = {
-                                            scope.launch { drawerState.close() }
-                                            navigateTab("home")
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.Inventory2, contentDescription = null) },
-                                        label = { Text("Productos") },
-                                        selected = currentRoute == "inventory",
-                                        onClick = {
-                                            scope.launch { drawerState.close() }
-                                            navigateTab("inventory")
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.Layers, contentDescription = null) },
-                                        label = { Text("Lotes y Existencias") },
-                                        selected = currentRoute == "lotes",
-                                        onClick = {
-                                            scope.launch { drawerState.close() }
-                                            navigateTab("lotes")
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.ShoppingCartCheckout, contentDescription = null) },
-                                        label = { Text("Ventas / Salidas (POS)") },
-                                        selected = currentRoute == "sales",
-                                        onClick = {
-                                            scope.launch { drawerState.close() }
-                                            navigateTab("sales")
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.BarChart, contentDescription = null) },
-                                        label = { Text("Reportes de Ventas") },
-                                        selected = currentRoute == "statistics",
-                                        onClick = {
-                                            scope.launch { drawerState.close() }
-                                            if (currentRoute != "statistics") {
-                                                navController.navigate("statistics")
-                                            }
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.ReceiptLong, contentDescription = null) },
-                                        label = { Text("Gastos y Mermas") },
-                                        selected = currentRoute == "expenses",
-                                        onClick = {
-                                            scope.launch { drawerState.close() }
-                                            if (currentRoute != "expenses") {
-                                                navController.navigate("expenses")
-                                            }
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.Groups, contentDescription = null) },
-                                        label = { Text("Equipo y Negocio") },
-                                        selected = currentRoute == "team_business",
-                                        onClick = {
-                                            scope.launch {
-                                                drawerState.close()
-                                                if (currentRoute != "team_business") {
-                                                    navController.navigate("team_business")
+                                            NavigationDrawerItem(
+                                                icon = { Icon(Icons.Filled.Dashboard, contentDescription = null) },
+                                                label = { Text(stringResource(R.string.nav_home_drawer)) },
+                                                selected = currentRoute == "home",
+                                                onClick = {
+                                                    closeDrawerAndRun { navigateTab("home") }
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                            NavigationDrawerItem(
+                                                icon = { Icon(Icons.Filled.Inventory2, contentDescription = null) },
+                                                label = { Text(stringResource(R.string.nav_inventory)) },
+                                                selected = currentRoute == "inventory",
+                                                onClick = {
+                                                    closeDrawerAndRun { navigateTab("inventory") }
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                            NavigationDrawerItem(
+                                                icon = { Icon(Icons.Filled.Layers, contentDescription = null) },
+                                                label = { Text(stringResource(R.string.nav_lotes_drawer)) },
+                                                selected = currentRoute == "lotes",
+                                                onClick = {
+                                                    closeDrawerAndRun { navigateTab("lotes") }
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                            NavigationDrawerItem(
+                                                icon = { Icon(Icons.Filled.ShoppingCartCheckout, contentDescription = null) },
+                                                label = { Text(stringResource(R.string.nav_sales_drawer)) },
+                                                selected = currentRoute == "sales",
+                                                onClick = {
+                                                    closeDrawerAndRun { navigateTab("sales") }
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                            NavigationDrawerItem(
+                                                icon = { Icon(Icons.Filled.BarChart, contentDescription = null) },
+                                                label = { Text(stringResource(R.string.nav_stats)) },
+                                                selected = currentRoute == "statistics",
+                                                onClick = {
+                                                    navigateDrawerSecondary("statistics")
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                            NavigationDrawerItem(
+                                                icon = { Icon(Icons.AutoMirrored.Filled.ReceiptLong, contentDescription = null) },
+                                                label = { Text(stringResource(R.string.nav_expenses)) },
+                                                selected = currentRoute == "expenses",
+                                                onClick = {
+                                                    navigateDrawerSecondary("expenses")
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                            NavigationDrawerItem(
+                                                icon = { Icon(Icons.Filled.Groups, contentDescription = null) },
+                                                label = { Text(stringResource(R.string.nav_team)) },
+                                                selected = currentRoute == "team_business",
+                                                onClick = {
+                                                    navigateDrawerSecondary("team_business")
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                            NavigationDrawerItem(
+                                                icon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
+                                                label = { Text(stringResource(R.string.nav_switch_business)) },
+                                                selected = false,
+                                                onClick = {
+                                                    closeDrawerAndRun {
+                                                        navController.navigate("business_onboarding") {
+                                                            launchSingleTop = true
+                                                        }
+                                                    }
+                                                },
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                            )
+                                        }
+
+                                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                                        NavigationDrawerItem(
+                                            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                                            label = { Text(stringResource(R.string.nav_settings)) },
+                                            selected = currentRoute == "settings",
+                                            onClick = {
+                                                navigateDrawerSecondary("settings")
+                                            },
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                                        )
+
+                                        NavigationDrawerItem(
+                                            icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
+                                            label = { Text(stringResource(R.string.nav_logout)) },
+                                            selected = false,
+                                            onClick = {
+                                                closeDrawerAndRun {
+                                                    authRepository.logout()
+                                                    navController.navigate("login") {
+                                                        popUpTo(0) { inclusive = true }
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.SwapHoriz, contentDescription = null) },
-                                        label = { Text("Cambiar de Negocio") },
-                                        selected = false,
-                                        onClick = {
-                                            scope.launch {
-                                                drawerState.close()
-                                                navController.navigate("business_onboarding")
-                                            }
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                                        label = { Text("Configuración") },
-                                        selected = currentRoute == "settings",
-                                        onClick = {
-                                            scope.launch {
-                                                drawerState.close()
-                                                navController.navigate("settings")
-                                            }
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                                    )
-
-                                    NavigationDrawerItem(
-                                        icon = { Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null) },
-                                        label = { Text("Cerrar Sesión") },
-                                        selected = false,
-                                        onClick = {
-                                            scope.launch {
-                                                drawerState.close()
-                                                authRepository.logout()
-                                                navController.navigate("login") {
-                                                    popUpTo(0) { inclusive = true }
-                                                }
-                                            }
-                                        },
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                                    )
+                                            },
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                        )
+                                    }
                                 }
-                            } else {
-                                ModalDrawerSheet(
-                                    modifier = Modifier.verticalScroll(rememberScrollState())
-                                ) { }
                             }
                         }
                     ) {
@@ -609,26 +625,26 @@ class MainActivity : AppCompatActivity() {
                                         NavigationBarItem(
                                             selected = currentRoute == "home",
                                             onClick = { navigateTab("home") },
-                                            icon = { Icon(Icons.Filled.Dashboard, contentDescription = "Inicio") },
-                                            label = { Text("Inicio") }
+                                            icon = { Icon(Icons.Filled.Dashboard, contentDescription = stringResource(R.string.nav_home)) },
+                                            label = { Text(stringResource(R.string.nav_home)) }
                                         )
                                         NavigationBarItem(
                                             selected = currentRoute == "inventory",
                                             onClick = { navigateTab("inventory") },
-                                            icon = { Icon(Icons.Filled.Inventory2, contentDescription = "Productos") },
-                                            label = { Text("Productos") }
+                                            icon = { Icon(Icons.Filled.Inventory2, contentDescription = stringResource(R.string.nav_inventory)) },
+                                            label = { Text(stringResource(R.string.nav_inventory)) }
                                         )
                                         NavigationBarItem(
                                             selected = currentRoute == "lotes",
                                             onClick = { navigateTab("lotes") },
-                                            icon = { Icon(Icons.Filled.Layers, contentDescription = "Lotes") },
-                                            label = { Text("Lotes") }
+                                            icon = { Icon(Icons.Filled.Layers, contentDescription = stringResource(R.string.nav_lotes)) },
+                                            label = { Text(stringResource(R.string.nav_lotes)) }
                                         )
                                         NavigationBarItem(
                                             selected = currentRoute == "sales",
                                             onClick = { navigateTab("sales") },
-                                            icon = { Icon(Icons.Filled.ShoppingCartCheckout, contentDescription = "Ventas") },
-                                            label = { Text("Ventas") }
+                                            icon = { Icon(Icons.Filled.ShoppingCartCheckout, contentDescription = stringResource(R.string.nav_sales)) },
+                                            label = { Text(stringResource(R.string.nav_sales)) }
                                         )
                                     }
                                 }
@@ -700,14 +716,16 @@ class MainActivity : AppCompatActivity() {
                                         onNavigateToLotes = { navigateTab("lotes") },
                                         onNavigateToAddProduct = {
                                             if (canModifyStock) navController.navigate("add_product")
-                                            else Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                            else Toast.makeText(context, context.getString(R.string.visitor_readonly_toast), Toast.LENGTH_SHORT).show()
                                         },
                                         onNavigateToAddLote = {
                                             if (canModifyStock) navController.navigate("add_lote")
-                                            else Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                            else Toast.makeText(context, context.getString(R.string.visitor_readonly_toast), Toast.LENGTH_SHORT).show()
                                         },
                                         onNavigateToSales = { navigateTab("sales") },
                                         onNavigateToStatistics = { navController.navigate("statistics") },
+                                        onNavigateToExpenses = { navController.navigate("expenses") },
+                                        onNavigateToTeamBusiness = { navController.navigate("team_business") },
                                         onNavigateToScanner = { navController.navigate("scanner/home") },
                                         onNavigateToProductDetail = { id -> navController.navigate("product_detail/$id") }
                                     )
@@ -717,7 +735,7 @@ class MainActivity : AppCompatActivity() {
                                         viewModel = sharedInventoryViewModel,
                                         onNavigateToAddProduct = {
                                             if (canModifyStock) navController.navigate("add_product")
-                                            else Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                            else Toast.makeText(context, context.getString(R.string.visitor_readonly_toast), Toast.LENGTH_SHORT).show()
                                         },
                                         onNavigateToProductDetail = { id -> navController.navigate("product_detail/$id") },
                                         onNavigateToScanner = { navController.navigate("scanner/inventory") },
@@ -729,7 +747,7 @@ class MainActivity : AppCompatActivity() {
                                         viewModel = sharedInventoryViewModel,
                                         onNavigateToAddLote = {
                                             if (canModifyStock) navController.navigate("add_lote")
-                                            else Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                            else Toast.makeText(context, context.getString(R.string.visitor_readonly_toast), Toast.LENGTH_SHORT).show()
                                         },
                                         onNavigateToLoteDetail = { id -> navController.navigate("lote_detail/$id") },
                                         onOpenDrawer = { scope.launch { drawerState.open() } }
@@ -746,7 +764,8 @@ class MainActivity : AppCompatActivity() {
                                         onClearScannedBarcode = {
                                             backStackEntry.savedStateHandle.remove<String>("scanned_barcode")
                                         },
-                                        canModifyStock = canModifyStock
+                                        canModifyStock = canModifyStock,
+                                        canViewFinancialCosts = canViewFinancialCosts
                                     )
                                 }
                                 composable("statistics") {
@@ -890,21 +909,22 @@ class MainActivity : AppCompatActivity() {
                                                                 val added = sharedSalesViewModel.agregarProductoAlCarrito(prod, 1)
                                                                 navController.popBackStack()
                                                                 navigateTab("sales")
-                                                                val msg = if (added) "Producto '${prod.nombre}' añadido al carrito" else "Producto encontrado pero sin stock disponible"
+                                                                val msg = if (added) context.getString(R.string.scanner_home_added, prod.nombre)
+                                                                else context.getString(R.string.scanner_home_no_stock)
                                                                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                                                             } else {
                                                                 navController.popBackStack()
                                                                 navController.navigate("product_detail/${prod.id_producto}")
-                                                                Toast.makeText(context, "Modo Visitante: Solo lectura", Toast.LENGTH_SHORT).show()
+                                                                Toast.makeText(context, context.getString(R.string.visitor_readonly_toast), Toast.LENGTH_SHORT).show()
                                                             }
                                                         } else {
                                                             navController.popBackStack()
                                                             if (canModifyStock) {
                                                                 navController.navigate("add_product")
                                                                 navController.currentBackStackEntry?.savedStateHandle?.set("scanned_barcode", code.trim())
-                                                                Toast.makeText(context, "Código no registrado. Puedes crear el producto ahora.", Toast.LENGTH_LONG).show()
+                                                                Toast.makeText(context, context.getString(R.string.scanner_home_unregistered_create), Toast.LENGTH_LONG).show()
                                                             } else {
-                                                                Toast.makeText(context, "Código no registrado en el inventario.", Toast.LENGTH_SHORT).show()
+                                                                Toast.makeText(context, context.getString(R.string.scanner_home_unregistered), Toast.LENGTH_SHORT).show()
                                                             }
                                                         }
                                                     }

@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -29,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
+import com.example.inventary.R
 import com.example.inventary.ui.util.ImageUploadHelper
 import com.example.inventary.ui.util.LocalCurrency
 import kotlinx.coroutines.launch
@@ -77,12 +79,12 @@ fun EditProductScreen(
                             isUploadingImage = false
                             if (success && newUrl != null) {
                                 currentImageUrl = newUrl
-                                Toast.makeText(context, "Foto de producto actualizada", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, context.getString(R.string.photo_updated_toast), Toast.LENGTH_SHORT).show()
                             }
                         }
                     } catch (e: Exception) {
                         isUploadingImage = false
-                        Toast.makeText(context, "Error procesando imagen: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.process_image_error, e.localizedMessage ?: ""), Toast.LENGTH_SHORT).show()
                     } finally {
                         ImageUploadHelper.clearCropCache(context)
                     }
@@ -92,7 +94,7 @@ fun EditProductScreen(
             ImageUploadHelper.clearCropCache(context)
             val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
             if (result.error != null && !isCancelled) {
-                Toast.makeText(context, "Error de recorte: ${result.error?.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.crop_error_msg, result.error?.message ?: ""), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -102,13 +104,13 @@ fun EditProductScreen(
     ) { uri: Uri? ->
         if (uri != null) {
             if (!ImageUploadHelper.isWithinSizeLimit(context, uri)) {
-                Toast.makeText(context, "La imagen supera el límite de 5 MB", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.image_limit_error), Toast.LENGTH_SHORT).show()
             } else {
                 val options = ImageUploadHelper.buildCropOptions(
                     context = context,
                     aspectRatioX = 1,
                     aspectRatioY = 1,
-                    title = "Recortar Foto de Producto"
+                    title = context.getString(R.string.crop_product_title)
                 )
                 cropProductImageLauncher.launch(CropImageContractOptions(uri, options))
             }
@@ -137,10 +139,10 @@ fun EditProductScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Editar Producto", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.edit_product_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -182,11 +184,11 @@ fun EditProductScreen(
                             CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         }
                         Spacer(modifier = Modifier.width(14.dp))
-                        Text("Subiendo foto...", style = MaterialTheme.typography.bodyMedium)
+                        Text(stringResource(R.string.uploading_photo), style = MaterialTheme.typography.bodyMedium)
                     } else if (!currentImageUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = currentImageUrl,
-                            contentDescription = "Foto del producto",
+                            contentDescription = stringResource(R.string.product_photo),
                             modifier = Modifier
                                 .size(64.dp)
                                 .clip(RoundedCornerShape(12.dp)),
@@ -194,7 +196,7 @@ fun EditProductScreen(
                         )
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Foto del producto", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.product_photo), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TextButton(
                                     onClick = {
@@ -204,21 +206,21 @@ fun EditProductScreen(
                                     },
                                     contentPadding = PaddingValues(0.dp)
                                 ) {
-                                    Text("Cambiar", style = MaterialTheme.typography.labelMedium)
+                                    Text(stringResource(R.string.change), style = MaterialTheme.typography.labelMedium)
                                 }
                                 TextButton(
                                     onClick = {
                                         viewModel.removeProductImage(productoId) { success, _ ->
                                             if (success) {
                                                 currentImageUrl = null
-                                                Toast.makeText(context, "Foto eliminada", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, context.getString(R.string.photo_removed_toast), Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     },
                                     contentPadding = PaddingValues(0.dp),
                                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                                 ) {
-                                    Text("Quitar", style = MaterialTheme.typography.labelMedium)
+                                    Text(stringResource(R.string.remove), style = MaterialTheme.typography.labelMedium)
                                 }
                             }
                         }
@@ -239,8 +241,8 @@ fun EditProductScreen(
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Foto del producto", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("Opcional (1:1, máx 5 MB)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.product_photo), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.photo_optional_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         OutlinedButton(
                             onClick = {
@@ -250,7 +252,7 @@ fun EditProductScreen(
                             },
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Subir Foto")
+                            Text(stringResource(R.string.upload_photo))
                         }
                     }
                 }
@@ -284,7 +286,7 @@ fun EditProductScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Cerrar",
+                                contentDescription = stringResource(R.string.close_cd),
                                 tint = MaterialTheme.colorScheme.onErrorContainer,
                                 modifier = Modifier.size(16.dp)
                             )
@@ -304,7 +306,7 @@ fun EditProductScreen(
                         tipoItem = "PRODUCTO"
                         controlarStock = true
                     },
-                    label = { Text("Producto Físico") },
+                    label = { Text(stringResource(R.string.physical_product)) },
                     leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp)
@@ -315,7 +317,7 @@ fun EditProductScreen(
                         tipoItem = "SERVICIO"
                         controlarStock = false
                     },
-                    label = { Text("Servicio / Intangible") },
+                    label = { Text(stringResource(R.string.service_intangible)) },
                     leadingIcon = { Icon(Icons.Filled.DesignServices, contentDescription = null, modifier = Modifier.size(18.dp)) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(10.dp)
@@ -336,8 +338,8 @@ fun EditProductScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Controlar inventario y lotes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                            Text("Monitorea stock, compras y vencimientos", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.control_inventory_lots), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(stringResource(R.string.control_inventory_lots_sub), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(
                             checked = controlarStock,
@@ -350,7 +352,7 @@ fun EditProductScreen(
             OutlinedTextField(
                 value = nombre,
                 onValueChange = { nombre = it },
-                label = { Text("Nombre del Producto *") },
+                label = { Text(stringResource(R.string.product_name_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Inventory2, contentDescription = null) },
                 singleLine = true,
@@ -360,7 +362,7 @@ fun EditProductScreen(
             OutlinedTextField(
                 value = categoria,
                 onValueChange = { categoria = it },
-                label = { Text("Categoría *") },
+                label = { Text(stringResource(R.string.category_required_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Category, contentDescription = null) },
                 singleLine = true,
@@ -370,24 +372,34 @@ fun EditProductScreen(
             OutlinedTextField(
                 value = precioVenta,
                 onValueChange = { precioVenta = it },
-                label = { Text(if (tipoItem == "SERVICIO") "Precio Sugerido (${currency.simbolo})" else "Precio de Venta Sugerido (${currency.simbolo}) *") },
+                label = {
+                    Text(
+                        if (tipoItem == "SERVICIO") stringResource(R.string.suggested_price_service, currency.simbolo)
+                        else stringResource(R.string.suggested_price_product, currency.simbolo)
+                    )
+                },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.Paid, contentDescription = null) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 shape = RoundedCornerShape(12.dp),
-                supportingText = { Text(if (tipoItem == "SERVICIO") "Opcional (dejar vacío o 0 para fijar precio en cada venta)" else "Precio unitario para venta al público (POS)") }
+                supportingText = {
+                    Text(
+                        if (tipoItem == "SERVICIO") stringResource(R.string.service_price_support)
+                        else stringResource(R.string.product_price_support)
+                    )
+                }
             )
 
             OutlinedTextField(
                 value = codigoBarras,
                 onValueChange = { codigoBarras = it },
-                label = { Text("Código de Barras") },
+                label = { Text(stringResource(R.string.barcode_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = { Icon(Icons.Filled.QrCode, contentDescription = null) },
                 trailingIcon = {
                     IconButton(onClick = onNavigateToScanner) {
-                        Icon(Icons.Filled.PhotoCamera, contentDescription = "Escanear con cámara", tint = MaterialTheme.colorScheme.primary)
+                        Icon(Icons.Filled.PhotoCamera, contentDescription = stringResource(R.string.scan_camera_cd), tint = MaterialTheme.colorScheme.primary)
                     }
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -420,7 +432,7 @@ fun EditProductScreen(
             ) {
                 Icon(Icons.Filled.Save, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Guardar Cambios", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.save_changes), style = MaterialTheme.typography.titleMedium)
             }
         }
     }

@@ -65,6 +65,7 @@ data class NegocioRemote(
     val codigo_invitacion: String,
     val propietario_id: String,
     val logo_url: String? = null,
+    val moneda_codigo: String = "PEN",
     val activo: Boolean = true
 )
 
@@ -92,7 +93,7 @@ class BusinessRepository(
             val userUid = supabase.auth.currentUserOrNull()?.id ?: return@runCatching
 
             val remoteMemberships = supabase.postgrest.from("miembros_negocio").select(
-                columns = Columns.raw("id, rol, activo, negocio:negocios(id, nombre, codigo_invitacion, propietario_id, logo_url, activo)")
+                columns = Columns.raw("id, rol, activo, negocio:negocios(id, nombre, codigo_invitacion, propietario_id, logo_url, moneda_codigo, activo)")
             ) {
                 filter {
                     eq("usuario_id", userUid)
@@ -114,6 +115,7 @@ class BusinessRepository(
                         codigo_invitacion = n.codigo_invitacion,
                         propietario_supabase_id = n.propietario_id,
                         logo_url = n.logo_url,
+                        moneda_codigo = n.moneda_codigo,
                         activo = n.activo
                     )
                 )
@@ -125,6 +127,7 @@ class BusinessRepository(
                             codigo_invitacion = n.codigo_invitacion,
                             propietario_supabase_id = n.propietario_id,
                             logo_url = n.logo_url,
+                            moneda_codigo = n.moneda_codigo,
                             activo = true,
                             eliminado_en = null
                         )
@@ -282,6 +285,10 @@ class BusinessRepository(
         }
     }
 
+    suspend fun syncMonedas(): Result<Unit> {
+        return syncRepository.syncMonedas()
+    }
+
     suspend fun seleccionarNegocio(negocio: NegocioConRol) {
         sessionManager.saveActiveNegocio(
             id = negocio.id_negocio,
@@ -291,6 +298,9 @@ class BusinessRepository(
             codigo = negocio.codigo_invitacion,
             logoUrl = negocio.logo_url
         )
+        negocioDao.getNegocioById(negocio.id_negocio)?.moneda_codigo?.let {
+            sessionManager.updateActiveNegocioMoneda(it)
+        }
         runCatching { syncRepository.syncDownBusiness(negocio.supabase_id) }
     }
 

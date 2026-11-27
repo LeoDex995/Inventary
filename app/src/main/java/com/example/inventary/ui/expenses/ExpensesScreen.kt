@@ -18,12 +18,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.data.entity.Gasto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.ui.util.AppCurrencyFormatter
@@ -80,14 +82,14 @@ fun ExpensesScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Gastos y Mermas",
+                            text = stringResource(R.string.expenses_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = when (selectedTab) {
-                                0 -> "Egresos y Gastos Operativos"
-                                else -> "Control de Mermas y Bajas"
+                                0 -> stringResource(R.string.expenses_tab_subtitle)
+                                else -> stringResource(R.string.merma_tab_subtitle)
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -96,7 +98,7 @@ fun ExpensesScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Menú")
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.drawer_menu_cd))
                     }
                 },
                 actions = {
@@ -104,7 +106,7 @@ fun ExpensesScreen(
                         IconButton(onClick = onNavigateToScanner) {
                             Icon(
                                 Icons.Filled.QrCodeScanner,
-                                contentDescription = "Escanear Producto para Merma",
+                                contentDescription = stringResource(R.string.expenses_scan_cd),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -137,7 +139,7 @@ fun ExpensesScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Registrar Gasto")
+                            Text(stringResource(R.string.expenses_tab_register))
                             if (gastosDelDia.isNotEmpty()) {
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Badge(
@@ -161,7 +163,7 @@ fun ExpensesScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Merma")
+                            Text(stringResource(R.string.expenses_tab_merma))
                         }
                     }
                 )
@@ -209,8 +211,16 @@ fun ExpensesScreen(
         AlertDialog(
             onDismissRequest = { gastoToDelete = null },
             icon = { Icon(Icons.Filled.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("¿Eliminar Gasto?") },
-            text = { Text("Se eliminará el gasto '${gasto.titulo}' por ${currencyFormat.format(gasto.monto)}. Esta acción no se puede deshacer.") },
+            title = { Text(stringResource(R.string.expenses_delete_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.expenses_delete_msg,
+                        gasto.titulo,
+                        currencyFormat.format(gasto.monto)
+                    )
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -223,12 +233,12 @@ fun ExpensesScreen(
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Eliminar")
+                    Text(stringResource(R.string.delete))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { gastoToDelete = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -280,7 +290,7 @@ private fun GastosTabContent(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Modo Visitante: Solo lectura. No tienes permisos para registrar o eliminar gastos.",
+                            text = stringResource(R.string.expenses_visitor_banner),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -301,7 +311,7 @@ private fun GastosTabContent(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Nuevo Gasto Operativo",
+                            text = stringResource(R.string.expenses_new_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -309,8 +319,8 @@ private fun GastosTabContent(
                         OutlinedTextField(
                             value = titulo,
                             onValueChange = onTituloChange,
-                            label = { Text("Título del gasto *") },
-                            placeholder = { Text("Ej. Alquiler, Servicios, Bolsas, Pasajes") },
+                            label = { Text(stringResource(R.string.expenses_field_title)) },
+                            placeholder = { Text(stringResource(R.string.expenses_field_title_hint)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
@@ -319,7 +329,7 @@ private fun GastosTabContent(
                         OutlinedTextField(
                             value = monto,
                             onValueChange = onMontoChange,
-                            label = { Text("Precio / Monto *") },
+                            label = { Text(stringResource(R.string.expenses_field_amount)) },
                             placeholder = { Text("0.00") },
                             prefix = { Text("$currencySimbolo ") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
@@ -331,8 +341,8 @@ private fun GastosTabContent(
                         OutlinedTextField(
                             value = descripcion,
                             onValueChange = { if (it.length <= 180) onDescripcionChange(it) },
-                            label = { Text("Descripción breve (Opcional)") },
-                            placeholder = { Text("Detalle adicional sobre este gasto...") },
+                            label = { Text(stringResource(R.string.expenses_field_desc)) },
+                            placeholder = { Text(stringResource(R.string.expenses_field_desc_hint)) },
                             maxLines = 3,
                             supportingText = {
                                 Text(
@@ -362,7 +372,7 @@ private fun GastosTabContent(
                             } else {
                                 Icon(Icons.Filled.AddCircleOutline, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Guardar Gasto", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.expenses_save_btn), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -378,13 +388,13 @@ private fun GastosTabContent(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Gastos de Hoy (${gastos.size})",
+                    text = stringResource(R.string.expenses_today_header, gastos.size),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
                 if (gastos.isNotEmpty()) {
                     Text(
-                        text = "Total: ${currencyFormat.format(totalGastos)}",
+                        text = stringResource(R.string.expenses_total_fmt, currencyFormat.format(totalGastos)),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error
@@ -414,7 +424,7 @@ private fun GastosTabContent(
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "No hay gastos registrados hoy",
+                            text = stringResource(R.string.expenses_empty_today),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -491,7 +501,7 @@ private fun GastosTabContent(
                             ) {
                                 Icon(
                                     Icons.Filled.Delete,
-                                    contentDescription = "Eliminar gasto",
+                                    contentDescription = stringResource(R.string.expenses_delete_cd),
                                     tint = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -550,7 +560,7 @@ private fun MermaTabSection(
                         Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "Modo Visitante: Solo lectura. No tienes permisos para registrar mermas.",
+                            text = stringResource(R.string.merma_visitor_banner),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onErrorContainer
                         )
@@ -589,14 +599,14 @@ private fun MermaTabSection(
                         }
                         Spacer(modifier = Modifier.height(14.dp))
                         Text(
-                            text = "Registro de Merma (Salida sin Venta)",
+                            text = stringResource(R.string.merma_hero_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Afecta el stock por vencimiento, rotura, pérdida o daño sin registrar venta ni alterar ingresos.",
+                            text = stringResource(R.string.merma_hero_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -610,7 +620,7 @@ private fun MermaTabSection(
                                 ) {
                                     Icon(Icons.Filled.QrCodeScanner, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Escanear")
+                                    Text(stringResource(R.string.home_action_scan))
                                 }
                                 Button(
                                     onClick = { showProductPickerSheet = true },
@@ -618,7 +628,7 @@ private fun MermaTabSection(
                                 ) {
                                     Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Buscar Producto")
+                                    Text(stringResource(R.string.merma_search_product_btn))
                                 }
                             }
                         }
@@ -657,13 +667,13 @@ private fun MermaTabSection(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${prod.producto.categoria} • Stock disponible: ${prod.stockTotal} uds",
+                                text = stringResource(R.string.merma_stock_available_fmt, prod.producto.categoria, prod.stockTotal),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { viewModel.deseleccionarProductoMerma() }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Quitar producto", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.merma_remove_product_cd), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -672,7 +682,7 @@ private fun MermaTabSection(
             // Selector de Lote Específico (Opcional)
             item {
                 Text(
-                    text = "Lote de Origen (Opcional)",
+                    text = stringResource(R.string.merma_source_lot_label),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -694,25 +704,25 @@ private fun MermaTabSection(
                             Column(modifier = Modifier.weight(1f)) {
                                 if (selectedLote == null) {
                                     Text(
-                                        text = "Automático (FEFO)",
+                                        text = stringResource(R.string.merma_auto_fefo),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Deduce primero los lotes más próximos a vencer",
+                                        text = stringResource(R.string.merma_auto_fefo_desc),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 } else {
                                     val lote = selectedLote!!
-                                    val vence = lote.fecha_vencimiento?.let { dateFormat.format(Date(it)) } ?: "Sin caducidad"
+                                    val vence = lote.fecha_vencimiento?.let { dateFormat.format(Date(it)) } ?: stringResource(R.string.lote_no_expiry)
                                     Text(
-                                        text = "Lote #${lote.id_lote}",
+                                        text = stringResource(R.string.merma_lot_number, lote.id_lote),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Vence: $vence • Stock lote: ${lote.cantidad_actual} uds",
+                                        text = stringResource(R.string.merma_lot_detail_fmt, vence, lote.cantidad_actual),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -729,8 +739,8 @@ private fun MermaTabSection(
                         DropdownMenuItem(
                             text = {
                                 Column {
-                                    Text("Automático (FEFO)", fontWeight = FontWeight.Bold)
-                                    Text("Orden por vencimiento más próximo", style = MaterialTheme.typography.labelSmall)
+                                    Text(stringResource(R.string.merma_auto_fefo), fontWeight = FontWeight.Bold)
+                                    Text(stringResource(R.string.merma_auto_fefo_short), style = MaterialTheme.typography.labelSmall)
                                 }
                             },
                             onClick = {
@@ -740,12 +750,12 @@ private fun MermaTabSection(
                         )
                         HorizontalDivider()
                         availableLots.forEach { lote ->
-                            val vence = lote.fecha_vencimiento?.let { dateFormat.format(Date(it)) } ?: "Sin caducidad"
+                            val vence = lote.fecha_vencimiento?.let { dateFormat.format(Date(it)) } ?: stringResource(R.string.lote_no_expiry)
                             DropdownMenuItem(
                                 text = {
                                     Column {
-                                        Text("Lote #${lote.id_lote} (${lote.cantidad_actual} uds)", fontWeight = FontWeight.SemiBold)
-                                        Text("Vence: $vence", style = MaterialTheme.typography.labelSmall)
+                                        Text(stringResource(R.string.merma_lot_qty_fmt, lote.id_lote, lote.cantidad_actual), fontWeight = FontWeight.SemiBold)
+                                        Text(stringResource(R.string.merma_lot_exp_fmt, vence), style = MaterialTheme.typography.labelSmall)
                                     }
                                 },
                                 onClick = {
@@ -761,7 +771,7 @@ private fun MermaTabSection(
             // Selector de Cantidad
             item {
                 Text(
-                    text = "Cantidad a Mermar",
+                    text = stringResource(R.string.merma_qty_label),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -775,7 +785,7 @@ private fun MermaTabSection(
                         onClick = { viewModel.setMermaCantidad(cantidad - 1) },
                         enabled = canModify && cantidad > 1
                     ) {
-                        Icon(Icons.Filled.Remove, contentDescription = "Menos")
+                        Icon(Icons.Filled.Remove, contentDescription = stringResource(R.string.pos_decrease_cd))
                     }
 
                     OutlinedTextField(
@@ -795,11 +805,11 @@ private fun MermaTabSection(
                         onClick = { viewModel.setMermaCantidad(cantidad + 1) },
                         enabled = canModify && cantidad < maxStock
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = "Más")
+                        Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.pos_increase_cd))
                     }
 
                     Text(
-                        text = "Máx: $maxStock uds",
+                        text = stringResource(R.string.merma_max_qty, maxStock),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -809,22 +819,28 @@ private fun MermaTabSection(
             // Motivo Obligatorio de la Merma con Chips
             item {
                 Text(
-                    text = "Motivo de la Merma *",
+                    text = stringResource(R.string.merma_reason_label),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
                 Spacer(Modifier.height(6.dp))
 
-                val chips = listOf("Vencido", "Dañado", "Rotura", "Pérdida")
+                val chipResIds = listOf(
+                    R.string.merma_chip_expired,
+                    R.string.merma_chip_damaged,
+                    R.string.merma_chip_broken,
+                    R.string.merma_chip_lost
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    chips.forEach { chip ->
+                    chipResIds.forEach { resId ->
+                        val chipLabel = stringResource(resId)
                         FilterChip(
-                            selected = motivo.equals(chip, ignoreCase = true),
-                            onClick = { if (canModify) viewModel.setMermaMotivo(chip) },
-                            label = { Text(chip) },
+                            selected = motivo.equals(chipLabel, ignoreCase = true),
+                            onClick = { if (canModify) viewModel.setMermaMotivo(chipLabel) },
+                            label = { Text(chipLabel) },
                             shape = RoundedCornerShape(8.dp)
                         )
                     }
@@ -836,7 +852,7 @@ private fun MermaTabSection(
                     value = motivo,
                     onValueChange = { viewModel.setMermaMotivo(it) },
                     enabled = canModify,
-                    placeholder = { Text("Escribe o selecciona el motivo de la merma...") },
+                    placeholder = { Text(stringResource(R.string.merma_reason_placeholder)) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp)
@@ -866,7 +882,7 @@ private fun MermaTabSection(
                     } else {
                         Icon(Icons.Filled.DeleteSweep, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Registrar Merma ($cantidad uds)", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.merma_register_btn, cantidad), fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -897,12 +913,12 @@ private fun MermaTabSection(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                Text("Seleccionar Producto para Merma", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.merma_picker_title), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = productSearchQuery,
                     onValueChange = { productSearchQuery = it },
-                    placeholder = { Text("Buscar por nombre o código...") },
+                    placeholder = { Text(stringResource(R.string.merma_picker_search)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
@@ -936,7 +952,7 @@ private fun MermaTabSection(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.producto.nombre, fontWeight = FontWeight.Bold)
                                     Text(
-                                        "${item.producto.categoria} • Stock: ${item.stockTotal} uds",
+                                        stringResource(R.string.merma_picker_stock_fmt, item.producto.categoria, item.stockTotal),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

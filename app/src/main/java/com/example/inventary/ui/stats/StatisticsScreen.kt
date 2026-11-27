@@ -1,5 +1,6 @@
 package com.example.inventary.ui.stats
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -11,6 +12,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -21,11 +23,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.data.entity.Gasto
 import com.example.inventary.data.entity.Venta
 import com.example.inventary.ui.sales.components.VentaDetailDialog
@@ -45,6 +49,7 @@ fun StatisticsScreen(
     onNavigateToHome: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val canViewFinancialCosts by viewModel.canViewFinancialCosts.collectAsStateWithLifecycle()
     val selectedTicketDetails by viewModel.selectedTicketDetails.collectAsStateWithLifecycle()
     val currentCurrency = LocalCurrency.current
     val currencyFormat = remember(currentCurrency) { AppCurrencyFormatter(currentCurrency) }
@@ -71,18 +76,18 @@ fun StatisticsScreen(
                             showStartDatePicker = false
                         }
                     ) {
-                        Text("Aceptar")
+                        Text(stringResource(R.string.accept))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showStartDatePicker = false }) {
-                        Text("Cancelar")
+                        Text(stringResource(R.string.cancel))
                     }
                 }
             ) {
                 Column {
                     Text(
-                        text = "Selecciona el Día del Reporte",
+                        text = stringResource(R.string.stats_pick_day_title),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
@@ -104,18 +109,18 @@ fun StatisticsScreen(
                             showEndDatePicker = true
                         }
                     ) {
-                        Text("Siguiente (Completar Semana)")
+                        Text(stringResource(R.string.stats_next_week_btn))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showStartDatePicker = false }) {
-                        Text("Cancelar")
+                        Text(stringResource(R.string.cancel))
                     }
                 }
             ) {
                 Column {
                     Text(
-                        text = "Paso 1: Selecciona un día ancla para la semana",
+                        text = stringResource(R.string.stats_step1_week),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
@@ -137,18 +142,18 @@ fun StatisticsScreen(
                             showEndDatePicker = true
                         }
                     ) {
-                        Text("Siguiente (Fecha Fin)")
+                        Text(stringResource(R.string.stats_next_end_btn))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showStartDatePicker = false }) {
-                        Text("Cancelar")
+                        Text(stringResource(R.string.cancel))
                     }
                 }
             ) {
                 Column {
                     Text(
-                        text = "Paso 1: Selecciona la Fecha de Inicio",
+                        text = stringResource(R.string.stats_step1_start),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
@@ -168,11 +173,11 @@ fun StatisticsScreen(
             AlertDialog(
                 onDismissRequest = { showEndDatePicker = false },
                 icon = { Icon(Icons.Filled.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                title = { Text("Paso 2: Completar Semana (7 días)") },
+                title = { Text(stringResource(R.string.stats_step2_week_title)) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text(
-                            text = "Día ancla seleccionado: $anchorDateStr\nElige el rango de 7 días que deseas analizar:",
+                            text = stringResource(R.string.stats_step2_week_desc, anchorDateStr),
                             style = MaterialTheme.typography.bodyMedium
                         )
                         OutlinedButton(
@@ -183,7 +188,7 @@ fun StatisticsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Semana hacia atrás: $prevWeekStartStr al $anchorDateStr")
+                            Text(stringResource(R.string.stats_week_backward, prevWeekStartStr, anchorDateStr))
                         }
                         Button(
                             onClick = {
@@ -193,14 +198,14 @@ fun StatisticsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(10.dp)
                         ) {
-                            Text("Semana hacia adelante: $anchorDateStr al $nextWeekEndStr")
+                            Text(stringResource(R.string.stats_week_forward, anchorDateStr, nextWeekEndStr))
                         }
                     }
                 },
                 confirmButton = {},
                 dismissButton = {
                     TextButton(onClick = { showEndDatePicker = false }) {
-                        Text("Cancelar")
+                        Text(stringResource(R.string.cancel))
                     }
                 }
             )
@@ -218,18 +223,18 @@ fun StatisticsScreen(
                             showEndDatePicker = false
                         }
                     ) {
-                        Text("Aplicar Rango")
+                        Text(stringResource(R.string.stats_apply_range))
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { showEndDatePicker = false }) {
-                        Text("Cancelar")
+                        Text(stringResource(R.string.cancel))
                     }
                 }
             ) {
                 Column {
                     Text(
-                        text = "Paso 2: Selecciona la Fecha de Fin",
+                        text = stringResource(R.string.stats_step2_end),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp)
@@ -246,12 +251,12 @@ fun StatisticsScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Reporte de Ventas y Salidas",
+                            text = stringResource(R.string.stats_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Rendimiento por día, semana, mes o rango",
+                            text = stringResource(R.string.stats_subtitle),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -259,19 +264,19 @@ fun StatisticsScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 actions = {
                     IconButton(onClick = { showStartDatePicker = true }) {
                         Icon(
                             imageVector = Icons.Filled.DateRange,
-                            contentDescription = "Ajustar rango de fechas",
+                            contentDescription = stringResource(R.string.stats_adjust_dates_cd),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Abrir Menú")
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.drawer_open_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -307,7 +312,7 @@ fun StatisticsScreen(
                             },
                             label = {
                                 Text(
-                                    text = period.label,
+                                    text = stringResource(period.labelRes),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -334,7 +339,7 @@ fun StatisticsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         IconButton(onClick = { viewModel.shiftPeriod(-1) }) {
-                            Icon(Icons.Filled.ChevronLeft, contentDescription = "Periodo anterior")
+                            Icon(Icons.Filled.ChevronLeft, contentDescription = stringResource(R.string.stats_prev_period_cd))
                         }
 
                         Column(
@@ -360,14 +365,14 @@ fun StatisticsScreen(
                                 )
                             }
                             Text(
-                                text = "Toca para ajustar rango de fechas",
+                                text = stringResource(R.string.stats_tap_to_adjust),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
 
                         IconButton(onClick = { viewModel.shiftPeriod(1) }) {
-                            Icon(Icons.Filled.ChevronRight, contentDescription = "Periodo siguiente")
+                            Icon(Icons.Filled.ChevronRight, contentDescription = stringResource(R.string.stats_next_period_cd))
                         }
                     }
                 }
@@ -379,133 +384,175 @@ fun StatisticsScreen(
                     uiState.salidasCombinadas.count { it.tipo == TipoSalidaItem.MERMA || it.tipo == TipoSalidaItem.ELIMINACION_LOTE }
                 }
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ReportKpiCard(
-                        title = "Ventas Totales",
-                        value = currencyFormat.format(uiState.ingresosTotales),
-                        subtitle = "${uiState.cantidadVentas} tickets emitidos",
-                        icon = Icons.Filled.PointOfSale,
-                        iconColor = MaterialTheme.colorScheme.primary,
-                        iconBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                    ReportKpiCard(
-                        title = "Costo FEFO",
-                        value = currencyFormat.format(uiState.costosTotales),
-                        subtitle = "Costo de lo vendido",
-                        icon = Icons.Filled.Inventory,
-                        iconColor = AmberTertiaryLight,
-                        iconBg = AmberTertiaryContainerLight.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ReportKpiCard(
-                        title = "Unidades Salientes",
-                        value = "${uiState.unidadesSalientesTotales} uds",
-                        subtitle = "${uiState.unidadesVendidas} vend. · ${uiState.unidadesMermadas} merma · ${uiState.unidadesLotesEliminados} elim.",
-                        icon = Icons.Filled.Outbox,
-                        iconColor = TealSecondaryLight,
-                        iconBg = TealSecondaryContainerLight.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                    ReportKpiCard(
-                        title = "Gastos y Pérdidas",
-                        value = currencyFormat.format(uiState.totalEgresosYPerdidas),
-                        subtitle = "${uiState.cantidadGastos} gastos · $cantidadPerdidas pérd.",
-                        icon = Icons.Filled.MoneyOff,
-                        iconColor = MaterialTheme.colorScheme.error,
-                        iconBg = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Tarjeta de Balance Neto
-                val isPositiveBalance = uiState.balanceNetoReal >= 0.0
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
-                ) {
+                if (canViewFinancialCosts) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
+                        ReportKpiCard(
+                            title = stringResource(R.string.stats_total_sales),
+                            value = currencyFormat.format(uiState.ingresosTotales),
+                            subtitle = stringResource(R.string.stats_tickets_issued, uiState.cantidadVentas),
+                            icon = Icons.Filled.PointOfSale,
+                            iconColor = MaterialTheme.colorScheme.primary,
+                            iconBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
                             modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(
-                                    if (isPositiveBalance) StockGoodBg
-                                    else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
-                                ),
-                            contentAlignment = Alignment.Center
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                        ReportKpiCard(
+                            title = stringResource(R.string.stats_fefo_cost),
+                            value = currencyFormat.format(uiState.costosTotales),
+                            subtitle = stringResource(R.string.stats_cost_of_goods),
+                            icon = Icons.Filled.Inventory,
+                            iconColor = AmberTertiaryLight,
+                            iconBg = AmberTertiaryContainerLight.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ReportKpiCard(
+                            title = stringResource(R.string.stats_outgoing_units),
+                            value = stringResource(R.string.uds_format, uiState.unidadesSalientesTotales),
+                            subtitle = stringResource(
+                                R.string.stats_outgoing_sub,
+                                uiState.unidadesVendidas,
+                                uiState.unidadesMermadas,
+                                uiState.unidadesLotesEliminados
+                            ),
+                            icon = Icons.Filled.Outbox,
+                            iconColor = TealSecondaryLight,
+                            iconBg = TealSecondaryContainerLight.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                        ReportKpiCard(
+                            title = stringResource(R.string.stats_expenses_losses),
+                            value = currencyFormat.format(uiState.totalEgresosYPerdidas),
+                            subtitle = stringResource(R.string.stats_expenses_losses_sub, uiState.cantidadGastos, cantidadPerdidas),
+                            icon = Icons.Filled.MoneyOff,
+                            iconColor = MaterialTheme.colorScheme.error,
+                            iconBg = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(12.dp))
+
+                    // Tarjeta de Balance Neto
+                    val isPositiveBalance = uiState.balanceNetoReal >= 0.0
+                    ElevatedCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = if (isPositiveBalance) Icons.AutoMirrored.Filled.TrendingUp else Icons.Filled.TrendingDown,
-                                contentDescription = null,
-                                tint = if (isPositiveBalance) StockGood else MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(
+                                        if (isPositiveBalance) StockGoodBg
+                                        else MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isPositiveBalance) Icons.AutoMirrored.Filled.TrendingUp else Icons.AutoMirrored.Filled.TrendingDown,
+                                    contentDescription = null,
+                                    tint = if (isPositiveBalance) StockGood else MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
 
-                        Spacer(modifier = Modifier.width(14.dp))
+                            Spacer(modifier = Modifier.width(14.dp))
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Balance Neto Real",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = currencyFormat.format(uiState.balanceNetoReal),
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (isPositiveBalance) StockGood else MaterialTheme.colorScheme.error
-                            )
-                            Text(
-                                text = String.format(
-                                    Locale.getDefault(),
-                                    "Ganancia bruta: %s  •  Margen: %.1f%%",
-                                    currencyFormat.format(uiState.gananciaBrutaVentas),
-                                    uiState.margenPorcentaje
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.stats_net_balance),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = currencyFormat.format(uiState.balanceNetoReal),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isPositiveBalance) StockGood else MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.stats_gross_margin,
+                                        currencyFormat.format(uiState.gananciaBrutaVentas),
+                                        uiState.margenPorcentaje
+                                    ),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                    }
+                } else {
+                    // Vista operativa para VENDEDOR / VISITANTE (RBAC-01: sin costos ni márgenes)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        ReportKpiCard(
+                            title = stringResource(R.string.stats_total_sales),
+                            value = currencyFormat.format(uiState.ingresosTotales),
+                            subtitle = stringResource(R.string.stats_tickets_issued, uiState.cantidadVentas),
+                            icon = Icons.Filled.PointOfSale,
+                            iconColor = MaterialTheme.colorScheme.primary,
+                            iconBg = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
+                        ReportKpiCard(
+                            title = stringResource(R.string.stats_outgoing_units),
+                            value = stringResource(R.string.uds_format, uiState.unidadesSalientesTotales),
+                            subtitle = stringResource(
+                                R.string.stats_outgoing_sub,
+                                uiState.unidadesVendidas,
+                                uiState.unidadesMermadas,
+                                uiState.unidadesLotesEliminados
+                            ),
+                            icon = Icons.Filled.Outbox,
+                            iconColor = TealSecondaryLight,
+                            iconBg = TealSecondaryContainerLight.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        )
                     }
                 }
             }
 
-            // 3. Desglose por Método de Pago (si hay ventas)
+            // 3. Desglose por Método de Pago (Interactivo / REP-03)
             if (uiState.ingresosPorMetodoPago.isNotEmpty()) {
                 item {
                     ElevatedCard(
@@ -514,36 +561,63 @@ fun StatisticsScreen(
                         colors = CardDefaults.elevatedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Ingresos por Método de Pago",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.stats_payment_methods_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (uiState.selectedPaymentMethodFilter != null) {
+                                    TextButton(
+                                        onClick = { viewModel.clearPaymentMethodFilter() },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    ) {
+                                        Text(stringResource(R.string.stats_clear_filter), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(8.dp))
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 listOf(
-                                    "EFECTIVO" to "Efectivo",
-                                    "TARJETA" to "Tarjeta",
-                                    "TRANSFERENCIA" to "Transf.",
-                                    "BILLETERA_DIGITAL" to "Billetera"
-                                ).forEach { (metodo, label) ->
+                                    "EFECTIVO" to R.string.pay_cash,
+                                    "TARJETA" to R.string.pay_card,
+                                    "TRANSFERENCIA" to R.string.pay_transfer_short,
+                                    "BILLETERA_DIGITAL" to R.string.pay_wallet_short
+                                ).forEach { (metodo, labelRes) ->
                                     val monto = uiState.ingresosPorMetodoPago[metodo] ?: 0.0
+                                    val isSelected = uiState.selectedPaymentMethodFilter == metodo
                                     Surface(
-                                        modifier = Modifier.weight(1f),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable {
+                                                val wasSelected = isSelected
+                                                viewModel.togglePaymentMethodFilter(metodo)
+                                                if (!wasSelected && selectedTab != 1) {
+                                                    selectedTab = 1
+                                                }
+                                            },
                                         shape = RoundedCornerShape(10.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        border = if (isSelected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null
                                     ) {
                                         Column(
                                             modifier = Modifier.padding(8.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally
                                         ) {
                                             Text(
-                                                text = label,
+                                                text = stringResource(labelRes),
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
@@ -551,7 +625,8 @@ fun StatisticsScreen(
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = FontWeight.Bold,
                                                 maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                overflow = TextOverflow.Ellipsis,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                                             )
                                         }
                                     }
@@ -573,21 +648,21 @@ fun StatisticsScreen(
                         selected = selectedTab == 0,
                         onClick = { selectedTab = 0 },
                         text = {
-                            Text("Salidas (${uiState.salidasCombinadas.size})")
+                            Text(stringResource(R.string.stats_tab_outputs, uiState.salidasCombinadas.size))
                         }
                     )
                     Tab(
                         selected = selectedTab == 1,
                         onClick = { selectedTab = 1 },
                         text = {
-                            Text("Tickets (${uiState.ventasEnRango.size})")
+                            Text(stringResource(R.string.stats_tab_tickets, uiState.ventasFiltradas.size))
                         }
                     )
                     Tab(
                         selected = selectedTab == 2,
                         onClick = { selectedTab = 2 },
                         text = {
-                            Text("Gastos (${uiState.gastosEnRango.size})")
+                            Text(stringResource(R.string.stats_tab_expenses, uiState.gastosEnRango.size))
                         }
                     )
                 }
@@ -599,7 +674,7 @@ fun StatisticsScreen(
                     if (uiState.salidasCombinadas.isEmpty()) {
                         item {
                             EmptyReportBox(
-                                message = "No se registraron salidas de inventario en el periodo seleccionado."
+                                message = stringResource(R.string.stats_empty_outputs)
                             )
                         }
                     } else {
@@ -609,6 +684,7 @@ fun StatisticsScreen(
                         ) { index, item ->
                             SalidaReportCard(
                                 item = item,
+                                canViewFinancialCosts = canViewFinancialCosts,
                                 currencyFormat = currencyFormat,
                                 dateTimeFormat = dateTimeFormat
                             )
@@ -617,19 +693,61 @@ fun StatisticsScreen(
                 }
                 1 -> {
                     // PESTAÑA 1: TICKETS
-                    if (uiState.ventasEnRango.isEmpty()) {
+                    if (uiState.selectedPaymentMethodFilter != null) {
+                        item {
+                            val methodLabel = when (uiState.selectedPaymentMethodFilter) {
+                                "EFECTIVO" -> stringResource(R.string.pay_cash)
+                                "TARJETA" -> stringResource(R.string.pay_card)
+                                "TRANSFERENCIA" -> stringResource(R.string.pay_transfer)
+                                "BILLETERA_DIGITAL" -> stringResource(R.string.pay_wallet)
+                                else -> uiState.selectedPaymentMethodFilter ?: ""
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.stats_filter_banner, methodLabel, uiState.ventasFiltradas.size),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                    TextButton(
+                                        onClick = { viewModel.clearPaymentMethodFilter() },
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                                    ) {
+                                        Text(stringResource(R.string.stats_clear_filter))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (uiState.ventasFiltradas.isEmpty()) {
                         item {
                             EmptyReportBox(
-                                message = "No hay tickets de venta registrados en este periodo."
+                                message = if (uiState.selectedPaymentMethodFilter != null)
+                                    stringResource(R.string.stats_empty_tickets_filter)
+                                else
+                                    stringResource(R.string.stats_empty_tickets)
                             )
                         }
                     } else {
                         items(
-                            items = uiState.ventasEnRango,
+                            items = uiState.ventasFiltradas,
                             key = { it.id_venta }
                         ) { venta ->
                             SaleReportTicketRow(
                                 venta = venta,
+                                canViewFinancialCosts = canViewFinancialCosts,
                                 currencyFormat = currencyFormat,
                                 dateTimeFormat = dateTimeFormat,
                                 onClick = { viewModel.loadTicketDetails(venta) }
@@ -642,7 +760,7 @@ fun StatisticsScreen(
                     if (uiState.gastosEnRango.isEmpty()) {
                         item {
                             EmptyReportBox(
-                                message = "No se registraron gastos operativos en este periodo."
+                                message = stringResource(R.string.stats_empty_expenses)
                             )
                         }
                     } else {
@@ -660,7 +778,7 @@ fun StatisticsScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = "Total de Gastos Operativos:",
+                                        text = stringResource(R.string.stats_total_expenses_label),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.SemiBold
                                     )
@@ -694,6 +812,7 @@ fun StatisticsScreen(
         VentaDetailDialog(
             venta = venta,
             detalles = detalles,
+            canViewFinancialCosts = canViewFinancialCosts,
             onDismiss = { viewModel.dismissTicketDetails() }
         )
     }
@@ -758,6 +877,7 @@ private fun ReportKpiCard(
 @Composable
 private fun SalidaReportCard(
     item: SalidaItem,
+    canViewFinancialCosts: Boolean,
     currencyFormat: AppCurrencyFormatter,
     dateTimeFormat: SimpleDateFormat
 ) {
@@ -773,9 +893,9 @@ private fun SalidaReportCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             val (badgeLabel, badgeBg, badgeColor) = when (item.tipo) {
-                TipoSalidaItem.VENTA -> Triple("Venta", TealSecondaryContainerLight.copy(alpha = 0.6f), TealSecondaryLight)
-                TipoSalidaItem.MERMA -> Triple("Merma", AmberTertiaryContainerLight.copy(alpha = 0.6f), AmberTertiaryLight)
-                TipoSalidaItem.ELIMINACION_LOTE -> Triple("Lote Elim.", MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f), MaterialTheme.colorScheme.error)
+                TipoSalidaItem.VENTA -> Triple(stringResource(R.string.stats_badge_sale), TealSecondaryContainerLight.copy(alpha = 0.6f), TealSecondaryLight)
+                TipoSalidaItem.MERMA -> Triple(stringResource(R.string.stats_badge_merma), AmberTertiaryContainerLight.copy(alpha = 0.6f), AmberTertiaryLight)
+                TipoSalidaItem.ELIMINACION_LOTE -> Triple(stringResource(R.string.stats_badge_lot_deleted), MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f), MaterialTheme.colorScheme.error)
             }
 
             Box(
@@ -833,7 +953,7 @@ private fun SalidaReportCard(
 
                 if (!item.motivo.isNullOrBlank()) {
                     Text(
-                        text = "Motivo: ${item.motivo}",
+                        text = stringResource(R.string.lote_reason_prefix, item.motivo),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -846,20 +966,25 @@ private fun SalidaReportCard(
 
             Column(horizontalAlignment = Alignment.End) {
                 Text(
-                    text = "${item.unidades} uds",
+                    text = stringResource(R.string.uds_format, item.unidades),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold
                 )
-                Text(
-                    text = if (item.tipo == TipoSalidaItem.VENTA) {
-                        "+${currencyFormat.format(item.montoOPerdida)}"
-                    } else {
-                        "-${currencyFormat.format(item.montoOPerdida)}"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = if (item.tipo == TipoSalidaItem.VENTA) StockGood else MaterialTheme.colorScheme.error
-                )
+                if (item.tipo == TipoSalidaItem.VENTA) {
+                    Text(
+                        text = "+${currencyFormat.format(item.montoOPerdida)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = StockGood
+                    )
+                } else if (canViewFinancialCosts) {
+                    Text(
+                        text = "-${currencyFormat.format(item.montoOPerdida)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
@@ -936,6 +1061,7 @@ private fun GastoReportRow(
 @Composable
 private fun SaleReportTicketRow(
     venta: Venta,
+    canViewFinancialCosts: Boolean,
     currencyFormat: AppCurrencyFormatter,
     dateTimeFormat: SimpleDateFormat,
     onClick: () -> Unit
@@ -956,25 +1082,29 @@ private fun SaleReportTicketRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 val metodoLabel = when (venta.metodo_pago.uppercase()) {
-                    "EFECTIVO" -> "Efectivo"
-                    "TARJETA" -> "Tarjeta"
-                    "TRANSFERENCIA" -> "Transferencia"
-                    "BILLETERA_DIGITAL" -> "Billetera Digital"
+                    "EFECTIVO" -> stringResource(R.string.pay_cash)
+                    "TARJETA" -> stringResource(R.string.pay_card)
+                    "TRANSFERENCIA" -> stringResource(R.string.pay_transfer)
+                    "BILLETERA_DIGITAL" -> stringResource(R.string.pay_wallet)
                     else -> venta.metodo_pago
                 }
                 Text(
-                    text = "Venta #${venta.numero_venta} • $metodoLabel",
+                    text = stringResource(R.string.stats_sale_method_header, venta.numero_venta, metodoLabel),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${dateTimeFormat.format(Date(venta.fecha_venta))} • Por: ${venta.nombre_vendedor.ifBlank { "Usuario" }}",
+                    text = stringResource(
+                        R.string.pos_sale_date_seller,
+                        dateTimeFormat.format(Date(venta.fecha_venta)),
+                        venta.nombre_vendedor.ifBlank { stringResource(R.string.default_user) }
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 if (!venta.notas.isNullOrBlank()) {
                     Text(
-                        text = "Nota: ${venta.notas}",
+                        text = stringResource(R.string.receipt_note, venta.notas),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -987,12 +1117,14 @@ private fun SaleReportTicketRow(
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
-                Text(
-                    text = "+${currencyFormat.format(ganancia)} gan.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StockGood,
-                    fontWeight = FontWeight.SemiBold
-                )
+                if (canViewFinancialCosts) {
+                    Text(
+                        text = stringResource(R.string.home_profit_badge, currencyFormat.format(ganancia)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = StockGood,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
     }

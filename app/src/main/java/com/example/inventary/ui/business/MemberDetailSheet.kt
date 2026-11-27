@@ -17,10 +17,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.example.inventary.R
 import com.example.inventary.data.repository.MiembroDetalleRemote
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -43,10 +45,10 @@ fun MemberDetailSheet(
     val targetIsAdmin = miembro.rol.uppercase() == "ADMIN"
 
     val roleLabel = when (miembro.rol.uppercase()) {
-        "PROPIETARIO" -> "Propietario"
-        "ADMIN" -> "Administrador"
-        "VENDEDOR" -> "Vendedor"
-        "VISITANTE" -> "Visitante"
+        "PROPIETARIO" -> stringResource(R.string.team_role_owner)
+        "ADMIN" -> stringResource(R.string.team_role_admin)
+        "VENDEDOR" -> stringResource(R.string.team_role_seller)
+        "VISITANTE" -> stringResource(R.string.team_role_visitor)
         else -> miembro.rol
     }
 
@@ -137,7 +139,7 @@ fun MemberDetailSheet(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = miembro.perfil?.nombre_usuario ?: "Usuario",
+                        text = miembro.perfil?.nombre_usuario ?: stringResource(R.string.default_user),
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold,
                         textAlign = TextAlign.Center
@@ -174,14 +176,15 @@ fun MemberDetailSheet(
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
-                                text = "Descripción / Estado:",
+                                text = stringResource(R.string.member_desc_header),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = miembro.perfil?.descripcion?.ifBlank { "Sin descripción de perfil." } ?: "Sin descripción de perfil.",
+                                text = miembro.perfil?.descripcion?.ifBlank { stringResource(R.string.member_no_description) }
+                                    ?: stringResource(R.string.member_no_description),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
@@ -203,7 +206,7 @@ fun MemberDetailSheet(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Asignar Rol",
+                            text = stringResource(R.string.member_assign_role),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurface
@@ -211,22 +214,29 @@ fun MemberDetailSheet(
 
                         if (isCurrentAdmin && targetIsAdmin) {
                             Text(
-                                text = "Los administradores no pueden modificar el rol de otros administradores.",
+                                text = stringResource(R.string.member_admin_restriction),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         } else {
                             val availableRoles = if (isCurrentOwner) {
-                                listOf("ADMIN" to "Administrador", "VENDEDOR" to "Vendedor", "VISITANTE" to "Visitante")
+                                listOf(
+                                    "ADMIN" to R.string.team_role_admin,
+                                    "VENDEDOR" to R.string.team_role_seller,
+                                    "VISITANTE" to R.string.team_role_visitor
+                                )
                             } else {
-                                listOf("VENDEDOR" to "Vendedor", "VISITANTE" to "Visitante")
+                                listOf(
+                                    "VENDEDOR" to R.string.team_role_seller,
+                                    "VISITANTE" to R.string.team_role_visitor
+                                )
                             }
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                availableRoles.forEach { (roleCode, roleName) ->
+                                availableRoles.forEach { (roleCode, roleNameRes) ->
                                     val isCurrentRole = miembro.rol.uppercase() == roleCode
                                     FilterChip(
                                         selected = isCurrentRole,
@@ -235,7 +245,7 @@ fun MemberDetailSheet(
                                                 onCambiarRol(miembro, roleCode)
                                             }
                                         },
-                                        label = { Text(roleName) },
+                                        label = { Text(stringResource(roleNameRes)) },
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -256,7 +266,7 @@ fun MemberDetailSheet(
                             ) {
                                 Icon(Icons.Filled.SwapHoriz, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Transferir Propiedad del Negocio", fontWeight = FontWeight.Bold)
+                                Text(stringResource(R.string.member_transfer_ownership_btn), fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -267,16 +277,13 @@ fun MemberDetailSheet(
 
     // Diálogo de confirmación crítica para Transferencia de Propiedad
     if (showTransferConfirmDialog) {
-        val targetName = miembro.perfil?.nombre_usuario ?: miembro.perfil?.correo ?: "este usuario"
+        val targetName = miembro.perfil?.nombre_usuario ?: miembro.perfil?.correo ?: stringResource(R.string.default_user)
         AlertDialog(
             onDismissRequest = { showTransferConfirmDialog = false },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("¿Transferir propiedad del negocio?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.member_transfer_confirm_title), fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    "El integrante '$targetName' pasará a ser el nuevo PROPIETARIO con control administrativo total del establecimiento.\n\n" +
-                    "Tu rol cambiará automáticamente a VENDEDOR. Esta acción es inmediata e irreversible a menos que el nuevo propietario te la transfiera de vuelta."
-                )
+                Text(stringResource(R.string.member_transfer_confirm_msg, targetName))
             },
             confirmButton = {
                 Button(
@@ -286,12 +293,12 @@ fun MemberDetailSheet(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Confirmar Transferencia")
+                    Text(stringResource(R.string.member_transfer_confirm_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showTransferConfirmDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )

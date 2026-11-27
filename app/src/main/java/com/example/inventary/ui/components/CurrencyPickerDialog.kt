@@ -15,8 +15,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.inventary.R
 import com.example.inventary.data.entity.Moneda
 import java.text.Normalizer
 
@@ -25,6 +27,8 @@ import java.text.Normalizer
 fun CurrencyPickerDialog(
     monedasList: List<Moneda>,
     selectedCodigoIso: String,
+    isLoading: Boolean = false,
+    onRetryLoad: (() -> Unit)? = null,
     onMonedaSelected: (Moneda) -> Unit,
     onDismissRequest: () -> Unit
 ) {
@@ -70,7 +74,7 @@ fun CurrencyPickerDialog(
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             Text(
-                text = "Seleccionar Moneda",
+                text = stringResource(R.string.currency_select_title),
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.Bold
             )
@@ -79,12 +83,12 @@ fun CurrencyPickerDialog(
             OutlinedTextField(
                 value = currencySearchQuery,
                 onValueChange = { currencySearchQuery = it },
-                placeholder = { Text("Buscar por país (ej. México, EE. UU.) o código (USD, PEN)...") },
+                placeholder = { Text(stringResource(R.string.currency_search_placeholder)) },
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (currencySearchQuery.isNotEmpty()) {
                         IconButton(onClick = { currencySearchQuery = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = "Limpiar")
+                            Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.clear))
                         }
                     }
                 },
@@ -101,7 +105,7 @@ fun CurrencyPickerDialog(
                     .heightIn(max = 380.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (filteredMonedas.isEmpty()) {
+                if (isLoading && filteredMonedas.isEmpty()) {
                     item {
                         Box(
                             modifier = Modifier
@@ -109,11 +113,28 @@ fun CurrencyPickerDialog(
                                 .padding(24.dp),
                             contentAlignment = Alignment.Center
                         ) {
+                            CircularProgressIndicator(modifier = Modifier.size(32.dp))
+                        }
+                    }
+                } else if (filteredMonedas.isEmpty()) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Text(
-                                text = "No se encontraron monedas para '$currencySearchQuery'",
+                                text = stringResource(R.string.currency_empty_msg, currencySearchQuery),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (monedasList.isEmpty() && onRetryLoad != null) {
+                                TextButton(onClick = onRetryLoad) {
+                                    Text(stringResource(R.string.retry_load))
+                                }
+                            }
                         }
                     }
                 } else {
@@ -168,7 +189,7 @@ fun CurrencyPickerDialog(
                                 if (isSelected) {
                                     Icon(
                                         Icons.Filled.Check,
-                                        contentDescription = "Seleccionada",
+                                        contentDescription = stringResource(R.string.currency_selected_cd),
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }

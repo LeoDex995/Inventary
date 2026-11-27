@@ -13,10 +13,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.data.AppThemeMode
 import com.example.inventary.data.SessionManager
 import kotlinx.coroutines.launch
@@ -29,6 +31,15 @@ fun SettingsScreen(
 ) {
     val currentThemeMode by sessionManager.themeMode.collectAsStateWithLifecycle(initialValue = AppThemeMode.SYSTEM)
     val appLanguage by sessionManager.appLanguage.collectAsStateWithLifecycle(initialValue = "system")
+    val activeLocaleTags = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+    val effectiveLanguage = remember(appLanguage, activeLocaleTags) {
+        when {
+            activeLocaleTags.startsWith("en", ignoreCase = true) -> "en"
+            activeLocaleTags.startsWith("es", ignoreCase = true) -> "es"
+            activeLocaleTags.isBlank() -> if (appLanguage == "en" || appLanguage == "es") "system" else appLanguage
+            else -> appLanguage
+        }
+    }
 
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -37,10 +48,10 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Configuración", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.settings_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -60,7 +71,7 @@ fun SettingsScreen(
             // SECCIÓN: TEMA DE LA APLICACIÓN
             item {
                 Text(
-                    text = "Apariencia y Tema",
+                    text = stringResource(R.string.appearance_section),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
@@ -73,24 +84,24 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ThemeOptionRow(
-                            title = "Según el Sistema",
-                            subtitle = "Se ajusta al tema configurado en tu dispositivo",
+                            title = stringResource(R.string.theme_system),
+                            subtitle = stringResource(R.string.theme_system_sub),
                             icon = Icons.Filled.BrightnessAuto,
                             selected = currentThemeMode == AppThemeMode.SYSTEM,
                             onClick = { scope.launch { sessionManager.setThemeMode(AppThemeMode.SYSTEM) } }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         ThemeOptionRow(
-                            title = "Modo Claro",
-                            subtitle = "Fondo claro e interfaces de alto contraste",
+                            title = stringResource(R.string.theme_light),
+                            subtitle = stringResource(R.string.theme_light_sub),
                             icon = Icons.Filled.LightMode,
                             selected = currentThemeMode == AppThemeMode.LIGHT,
                             onClick = { scope.launch { sessionManager.setThemeMode(AppThemeMode.LIGHT) } }
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         ThemeOptionRow(
-                            title = "Modo Oscuro",
-                            subtitle = "Reduce el brillo y cuida la batería",
+                            title = stringResource(R.string.theme_dark),
+                            subtitle = stringResource(R.string.theme_dark_sub),
                             icon = Icons.Filled.DarkMode,
                             selected = currentThemeMode == AppThemeMode.DARK,
                             onClick = { scope.launch { sessionManager.setThemeMode(AppThemeMode.DARK) } }
@@ -99,17 +110,17 @@ fun SettingsScreen(
                 }
             }
 
-            // SECCIÓN: IDIOMA / LANGUAGE (I18N-03)
+            // SECCIÓN: IDIOMA / LANGUAGE (I18N-02)
             item {
                 Text(
-                    text = "Idioma / Language",
+                    text = stringResource(R.string.language_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    text = "Selecciona el idioma de visualización de la aplicación.",
+                    text = stringResource(R.string.language_subtitle),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -121,10 +132,10 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         ThemeOptionRow(
-                            title = "Predeterminado del Dispositivo",
-                            subtitle = "Usa el idioma configurado en tu teléfono",
+                            title = stringResource(R.string.language_system),
+                            subtitle = stringResource(R.string.language_system_sub),
                             icon = Icons.Filled.Language,
-                            selected = appLanguage == "system",
+                            selected = effectiveLanguage == "system",
                             onClick = {
                                 scope.launch {
                                     sessionManager.setAppLanguage("system")
@@ -134,10 +145,10 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         ThemeOptionRow(
-                            title = "Español",
-                            subtitle = "Interfaz en Español (predeterminado)",
+                            title = stringResource(R.string.language_es),
+                            subtitle = stringResource(R.string.language_es_sub),
                             icon = Icons.Filled.Translate,
-                            selected = appLanguage == "es",
+                            selected = effectiveLanguage == "es",
                             onClick = {
                                 scope.launch {
                                     sessionManager.setAppLanguage("es")
@@ -147,10 +158,10 @@ fun SettingsScreen(
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         ThemeOptionRow(
-                            title = "English",
-                            subtitle = "English interface",
+                            title = stringResource(R.string.language_en),
+                            subtitle = stringResource(R.string.language_en_sub),
                             icon = Icons.Filled.Translate,
-                            selected = appLanguage == "en",
+                            selected = effectiveLanguage == "en",
                             onClick = {
                                 scope.launch {
                                     sessionManager.setAppLanguage("en")

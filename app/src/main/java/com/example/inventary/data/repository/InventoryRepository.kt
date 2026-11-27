@@ -51,6 +51,19 @@ class InventoryRepository(
         return loteDao.getLotesConProductoFEFO(negocioId)
     }
 
+    fun getVentasDelDiaFlow(negocioId: Long): Flow<List<com.example.inventary.data.entity.Venta>> {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        val inicio = cal.timeInMillis
+        cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        val fin = cal.timeInMillis
+        return database.ventaDao().getVentasDelDiaFlow(negocioId, inicio, fin)
+    }
+
     suspend fun addProducto(
         codigoBarras: String,
         nombre: String,

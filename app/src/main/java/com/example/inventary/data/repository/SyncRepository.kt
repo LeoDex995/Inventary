@@ -94,23 +94,7 @@ class SyncRepository(
         val activeUserId = sessionManager.loggedInUserId.first() ?: 1L
 
         // 0. Sincronizar Catálogo de Monedas y Configuración del Negocio
-        runCatching {
-            val remoteMonedas = supabase.postgrest["monedas"].select().decodeList<MonedaDto>()
-            if (remoteMonedas.isNotEmpty()) {
-                val entities = remoteMonedas.map { m ->
-                    Moneda(
-                        codigo_iso = m.codigo_iso,
-                        nombre = m.nombre,
-                        simbolo = m.simbolo,
-                        pais_principal = m.pais_principal,
-                        paises_busqueda = m.paises_busqueda,
-                        decimales = m.decimales,
-                        activo = m.activo
-                    )
-                }
-                database.monedaDao().insertOrUpdate(entities)
-            }
-        }
+        syncMonedas()
 
         runCatching {
             val remoteNegocio = supabase.postgrest["negocios"].select {
@@ -688,6 +672,27 @@ class SyncRepository(
                 }
                 channel.track(json)
             }
+        }
+    }
+
+    /**
+     * Descarga el catálogo global de monedas activas desde Supabase y lo guarda en Room.
+     */
+    suspend fun syncMonedas(): Result<Unit> = runCatching {
+        val remoteMonedas = supabase.postgrest["monedas"].select().decodeList<MonedaDto>()
+        if (remoteMonedas.isNotEmpty()) {
+            val entities = remoteMonedas.map { m ->
+                Moneda(
+                    codigo_iso = m.codigo_iso,
+                    nombre = m.nombre,
+                    simbolo = m.simbolo,
+                    pais_principal = m.pais_principal,
+                    paises_busqueda = m.paises_busqueda,
+                    decimales = m.decimales,
+                    activo = m.activo
+                )
+            }
+            database.monedaDao().insertOrUpdate(entities)
         }
     }
 

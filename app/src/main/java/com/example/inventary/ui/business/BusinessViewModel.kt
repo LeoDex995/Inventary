@@ -75,8 +75,20 @@ class BusinessViewModel(
     private val _isLoadingMiembros = MutableStateFlow(false)
     val isLoadingMiembros: StateFlow<Boolean> = _isLoadingMiembros.asStateFlow()
 
+    private val _isLoadingMonedas = MutableStateFlow(false)
+    val isLoadingMonedas: StateFlow<Boolean> = _isLoadingMonedas.asStateFlow()
+
     init {
         refreshBusinesses()
+        cargarMonedasDisponibles()
+    }
+
+    fun cargarMonedasDisponibles() {
+        viewModelScope.launch {
+            _isLoadingMonedas.value = true
+            repository.syncMonedas()
+            _isLoadingMonedas.value = false
+        }
     }
 
     fun refreshBusinesses() {

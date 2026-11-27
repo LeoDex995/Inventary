@@ -25,14 +25,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
-import com.canhub.cropper.CropImageOptions
-import com.canhub.cropper.CropImageView
+import com.example.inventary.R
 import com.example.inventary.ui.auth.AuthViewModel
 import com.example.inventary.ui.business.BusinessViewModel
 import com.example.inventary.ui.inventory.InventoryViewModel
@@ -83,16 +83,16 @@ fun ProfileScreen(
                             ImageUploadHelper.clearCropCache(context)
                             scope.launch {
                                 if (success) {
-                                    snackbarHostState.showSnackbar("Foto de perfil actualizada correctamente")
+                                    snackbarHostState.showSnackbar(context.getString(R.string.profile_avatar_updated))
                                 } else {
-                                    snackbarHostState.showSnackbar(error ?: "Error al subir foto de perfil")
+                                    snackbarHostState.showSnackbar(error ?: context.getString(R.string.profile_avatar_error))
                                 }
                             }
                         }
                     } catch (e: Exception) {
                         isUploadingAvatar = false
                         ImageUploadHelper.clearCropCache(context)
-                        snackbarHostState.showSnackbar("Error al procesar imagen: ${e.localizedMessage}")
+                        snackbarHostState.showSnackbar(context.getString(R.string.process_image_error, e.localizedMessage ?: ""))
                     }
                 }
             }
@@ -101,7 +101,7 @@ fun ProfileScreen(
             val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
             if (result.error != null && !isCancelled) {
                 scope.launch {
-                    snackbarHostState.showSnackbar("Error de recorte: ${result.error?.message}")
+                    snackbarHostState.showSnackbar(context.getString(R.string.crop_error_msg, result.error?.message ?: ""))
                 }
             }
         }
@@ -113,14 +113,14 @@ fun ProfileScreen(
         if (uri != null) {
             if (!ImageUploadHelper.isWithinSizeLimit(context, uri)) {
                 scope.launch {
-                    snackbarHostState.showSnackbar("La imagen seleccionada supera el límite máximo de 5 MB. Elige una imagen más liviana.")
+                    snackbarHostState.showSnackbar(context.getString(R.string.profile_avatar_limit_error))
                 }
             } else {
                 val options = ImageUploadHelper.buildCropOptions(
                     context = context,
                     aspectRatioX = 1,
                     aspectRatioY = 1,
-                    title = "Recortar Foto de Perfil"
+                    title = context.getString(R.string.profile_crop_avatar_title)
                 )
                 cropAvatarLauncher.launch(CropImageContractOptions(uri, options))
             }
@@ -141,16 +141,16 @@ fun ProfileScreen(
                             ImageUploadHelper.clearCropCache(context)
                             scope.launch {
                                 if (success) {
-                                    snackbarHostState.showSnackbar("Portada de perfil actualizada")
+                                    snackbarHostState.showSnackbar(context.getString(R.string.profile_cover_updated))
                                 } else {
-                                    snackbarHostState.showSnackbar(error ?: "Error al subir portada")
+                                    snackbarHostState.showSnackbar(error ?: context.getString(R.string.profile_cover_error))
                                 }
                             }
                         }
                     } catch (e: Exception) {
                         isUploadingCover = false
                         ImageUploadHelper.clearCropCache(context)
-                        snackbarHostState.showSnackbar("Error al procesar portada: ${e.localizedMessage}")
+                        snackbarHostState.showSnackbar(context.getString(R.string.process_image_error, e.localizedMessage ?: ""))
                     }
                 }
             }
@@ -159,7 +159,7 @@ fun ProfileScreen(
             val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
             if (result.error != null && !isCancelled) {
                 scope.launch {
-                    snackbarHostState.showSnackbar("Error de recorte de portada: ${result.error?.message}")
+                    snackbarHostState.showSnackbar(context.getString(R.string.crop_error_msg, result.error?.message ?: ""))
                 }
             }
         }
@@ -171,14 +171,14 @@ fun ProfileScreen(
         if (uri != null) {
             if (!ImageUploadHelper.isWithinSizeLimit(context, uri)) {
                 scope.launch {
-                    snackbarHostState.showSnackbar("La portada seleccionada supera el límite de 5 MB.")
+                    snackbarHostState.showSnackbar(context.getString(R.string.profile_cover_limit_error))
                 }
             } else {
                 val options = ImageUploadHelper.buildCropOptions(
                     context = context,
                     aspectRatioX = 16,
                     aspectRatioY = 9,
-                    title = "Recortar Portada de Perfil"
+                    title = context.getString(R.string.profile_crop_cover_title)
                 )
                 cropCoverLauncher.launch(CropImageContractOptions(uri, options))
             }
@@ -190,9 +190,9 @@ fun ProfileScreen(
         AlertDialog(
             onDismissRequest = { showFirstDeleteDialog = false },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Eliminar Cuenta") },
+            title = { Text(stringResource(R.string.profile_delete_account_title)) },
             text = {
-                Text("¿Estás seguro de que deseas iniciar el proceso de eliminación de tu cuenta?")
+                Text(stringResource(R.string.profile_delete_account_q))
             },
             confirmButton = {
                 Button(
@@ -208,7 +208,7 @@ fun ProfileScreen(
                                     onNavigateToLogin()
                                 } else {
                                     scope.launch {
-                                        snackbarHostState.showSnackbar(err ?: "Error al solicitar eliminación")
+                                        snackbarHostState.showSnackbar(err ?: context.getString(R.string.profile_delete_err))
                                     }
                                 }
                             }
@@ -216,12 +216,12 @@ fun ProfileScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Continuar")
+                    Text(stringResource(R.string.continue_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showFirstDeleteDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -232,10 +232,10 @@ fun ProfileScreen(
         AlertDialog(
             onDismissRequest = { showSecondDeleteDialog = false },
             icon = { Icon(Icons.Filled.ReportProblem, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("Aviso de Negocios Vinculados") },
+            title = { Text(stringResource(R.string.profile_delete_businesses_title)) },
             text = {
                 Text(
-                    "Serás deshabilitado de todos los negocios en los que apareces y se eliminarán los negocios donde seas el único usuario.\n\n¿Confirmas la solicitud de eliminación?",
+                    stringResource(R.string.profile_delete_businesses_msg),
                     style = MaterialTheme.typography.bodyMedium
                 )
             },
@@ -250,19 +250,19 @@ fun ProfileScreen(
                                 onNavigateToLogin()
                             } else {
                                 scope.launch {
-                                    snackbarHostState.showSnackbar(err ?: "Error al solicitar eliminación")
+                                    snackbarHostState.showSnackbar(err ?: context.getString(R.string.profile_delete_err))
                                 }
                             }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Confirmar Eliminación")
+                    Text(stringResource(R.string.profile_delete_confirm_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showSecondDeleteDialog = false }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -272,10 +272,10 @@ fun ProfileScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Mi Perfil", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.profile_title), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -355,7 +355,7 @@ fun ProfileScreen(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
-                                "Cambiar portada",
+                                stringResource(R.string.profile_change_cover),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = Color.White
                             )
@@ -427,7 +427,7 @@ fun ProfileScreen(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         Icons.Filled.PhotoCamera,
-                                        contentDescription = "Cambiar Foto",
+                                        contentDescription = stringResource(R.string.profile_change_photo_cd),
                                         modifier = Modifier.size(14.dp),
                                         tint = MaterialTheme.colorScheme.primary
                                     )
@@ -447,7 +447,7 @@ fun ProfileScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Text(
-                    text = "Toca la imagen o portada para cambiarlas (máx. 5 MB)",
+                    text = stringResource(R.string.profile_photo_hint),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -456,8 +456,8 @@ fun ProfileScreen(
                 OutlinedTextField(
                     value = nombreUsuario,
                     onValueChange = { if (it.length <= 50) nombreUsuario = it },
-                    label = { Text("Nombre de Usuario *") },
-                    placeholder = { Text("Tu nombre o apodo") },
+                    label = { Text(stringResource(R.string.profile_username_label)) },
+                    placeholder = { Text(stringResource(R.string.profile_username_placeholder)) },
                     singleLine = true,
                     leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
                     modifier = Modifier.fillMaxWidth(),
@@ -468,12 +468,12 @@ fun ProfileScreen(
                 OutlinedTextField(
                     value = descripcion,
                     onValueChange = { if (it.length <= 120) descripcion = it },
-                    label = { Text("Descripción / Estado breve") },
-                    placeholder = { Text("Ej: Administrador general de tienda...") },
+                    label = { Text(stringResource(R.string.profile_desc_label)) },
+                    placeholder = { Text(stringResource(R.string.profile_desc_placeholder)) },
                     leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null) },
                     supportingText = {
                         Text(
-                            text = "${descripcion.length}/120 caracteres",
+                            text = stringResource(R.string.profile_desc_counter, descripcion.length),
                             style = MaterialTheme.typography.labelSmall
                         )
                     },
@@ -487,12 +487,12 @@ fun ProfileScreen(
                     value = currentUser?.correo ?: "",
                     onValueChange = {},
                     readOnly = true,
-                    label = { Text("Correo Electrónico (Registrado)") },
+                    label = { Text(stringResource(R.string.profile_email_readonly)) },
                     leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
                     trailingIcon = {
                         Icon(
                             Icons.Filled.Lock,
-                            contentDescription = "Solo lectura",
+                            contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -510,7 +510,7 @@ fun ProfileScreen(
                         val user = currentUser ?: return@Button
                         val cleanName = nombreUsuario.trim()
                         if (cleanName.isBlank()) {
-                            scope.launch { snackbarHostState.showSnackbar("El nombre de usuario no puede estar vacío") }
+                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.profile_username_empty_err)) }
                             return@Button
                         }
                         isSaving = true
@@ -528,9 +528,9 @@ fun ProfileScreen(
                             }
                             isSaving = false
                             if (anyError != null) {
-                                snackbarHostState.showSnackbar(anyError ?: "Error al guardar")
+                                snackbarHostState.showSnackbar(anyError ?: context.getString(R.string.profile_save_error))
                             } else {
-                                snackbarHostState.showSnackbar("Perfil actualizado correctamente")
+                                snackbarHostState.showSnackbar(context.getString(R.string.profile_updated_msg))
                             }
                         }
                     },
@@ -549,7 +549,7 @@ fun ProfileScreen(
                     } else {
                         Icon(Icons.Filled.Save, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Guardar Cambios", fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.save_changes), fontWeight = FontWeight.Bold)
                     }
                 }
 
@@ -573,13 +573,13 @@ fun ProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Zona de Peligro",
+                            text = stringResource(R.string.team_danger_zone),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.error
                         )
                         Text(
-                            text = "Al solicitar la eliminación de tu cuenta, entrará en un periodo de gracia de 30 días. Si inicias sesión antes, la solicitud será cancelada.",
+                            text = stringResource(R.string.profile_delete_grace_desc),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -599,7 +599,7 @@ fun ProfileScreen(
                             } else {
                                 Icon(Icons.Filled.DeleteForever, contentDescription = null)
                                 Spacer(Modifier.width(8.dp))
-                                Text("Eliminar Cuenta")
+                                Text(stringResource(R.string.profile_delete_account_title))
                             }
                         }
                     }

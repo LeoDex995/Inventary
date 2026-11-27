@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -18,10 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.inventary.R
 import com.example.inventary.ui.theme.*
 import com.example.inventary.ui.util.LocalCurrency
 import com.example.inventary.ui.util.formatMoney
@@ -37,18 +40,24 @@ fun HomeScreen(
     onOpenDrawer: () -> Unit,
     onNavigateToInventory: () -> Unit,
     onNavigateToLotes: () -> Unit,
-    onNavigateToAddProduct: () -> Unit,
-    onNavigateToAddLote: () -> Unit,
-    onNavigateToSales: () -> Unit,
+    onNavigateToAddProduct: () -> Unit = {},
+    onNavigateToAddLote: () -> Unit = {},
+    onNavigateToSales: () -> Unit = {},
     onNavigateToStatistics: () -> Unit,
+    onNavigateToExpenses: () -> Unit = {},
+    onNavigateToTeamBusiness: () -> Unit = {},
     onNavigateToScanner: () -> Unit,
     onNavigateToProductDetail: (Long) -> Unit
 ) {
     val currentUser by viewModel.currentUser.collectAsStateWithLifecycle()
     val activeNegocioNombre by viewModel.activeNegocioNombre.collectAsStateWithLifecycle()
+    val canViewFinancialCosts by viewModel.canViewFinancialCosts.collectAsStateWithLifecycle()
     val totalProductos by viewModel.totalProductosCount.collectAsStateWithLifecycle()
     val totalStock by viewModel.totalStockUnidades.collectAsStateWithLifecycle()
     val valorInventario by viewModel.valorTotalInventario.collectAsStateWithLifecycle()
+    val ingresosHoy by viewModel.ingresosHoy.collectAsStateWithLifecycle()
+    val cantidadVentasHoy by viewModel.cantidadVentasHoy.collectAsStateWithLifecycle()
+    val gananciaHoy by viewModel.gananciaHoy.collectAsStateWithLifecycle()
     val productosAgotados by viewModel.productosAgotados.collectAsStateWithLifecycle()
     val productosBajoStock by viewModel.productosBajoStock.collectAsStateWithLifecycle()
     val lotesPorVencer by viewModel.lotesPorVencer.collectAsStateWithLifecycle()
@@ -68,7 +77,7 @@ fun HomeScreen(
                 title = {
                     Column {
                         Text(
-                            text = "Hola, ${currentUser?.nombre_usuario ?: "Usuario"} 👋",
+                            text = stringResource(R.string.home_greeting, currentUser?.nombre_usuario ?: stringResource(R.string.default_user)),
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -96,21 +105,21 @@ fun HomeScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onOpenDrawer) {
-                        Icon(Icons.Filled.Menu, contentDescription = "Menú Principal")
+                        Icon(Icons.Filled.Menu, contentDescription = stringResource(R.string.drawer_open_cd))
                     }
                 },
                 actions = {
                     IconButton(onClick = onNavigateToScanner) {
                         Icon(
                             imageVector = Icons.Filled.PhotoCamera,
-                            contentDescription = "Escanear Código",
+                            contentDescription = stringResource(R.string.home_action_scan),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
                     IconButton(onClick = onNavigateToStatistics) {
                         Icon(
                             imageVector = Icons.Filled.Insights,
-                            contentDescription = "Estadísticas",
+                            contentDescription = stringResource(R.string.home_action_reports),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -129,72 +138,206 @@ fun HomeScreen(
             contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 1. Tarjetas de Métricas Principales (KPIs)
+            // 1. Tarjeta Principal: Resumen del Día (Hero Card / UI-06)
+            item {
+                ElevatedCard(
+                    onClick = onNavigateToStatistics,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    ),
+                    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+                ) {
+                    Column(modifier = Modifier.padding(18.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(MaterialTheme.colorScheme.primary),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.PointOfSale,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = stringResource(R.string.home_today_summary),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = stringResource(R.string.home_reports_link),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            Column {
+                                Text(
+                                    text = formatMoney(ingresosHoy, currency),
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = stringResource(R.string.home_tickets_today, cantidadVentasHoy),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (canViewFinancialCosts && ingresosHoy > 0.0) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = StockGoodBg
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.home_profit_badge, formatMoney(gananciaHoy, currency)),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = StockGood,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Indicadores Operativos (respetando RBAC-01)
             item {
                 Text(
-                    text = "Resumen Operativo",
+                    text = stringResource(R.string.home_operational_summary),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    KpiCard(
-                        title = "Productos",
-                        value = totalProductos.toString(),
-                        caption = "Catálogo activo",
-                        icon = Icons.Filled.Inventory2,
-                        iconColor = MaterialTheme.colorScheme.primary,
-                        backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                        modifier = Modifier.weight(1f),
-                        onClick = onNavigateToInventory
-                    )
-                    KpiCard(
-                        title = "Stock Total",
-                        value = "$totalStock uds",
-                        caption = "Existencias",
-                        icon = Icons.Filled.Layers,
-                        iconColor = TealSecondaryLight,
-                        backgroundColor = TealSecondaryContainerLight.copy(alpha = 0.6f),
-                        modifier = Modifier.weight(1f),
-                        onClick = onNavigateToInventory
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    KpiCard(
-                        title = "Inversión en Lotes",
-                        value = formatMoney(valorInventario, currency),
-                        caption = "Valoración total",
-                        icon = Icons.Filled.Paid,
-                        iconColor = AmberTertiaryLight,
-                        backgroundColor = AmberTertiaryContainerLight.copy(alpha = 0.6f),
-                        modifier = Modifier.weight(1f),
-                        onClick = onNavigateToLotes
-                    )
-                    KpiCard(
-                        title = "Atención",
-                        value = "$totalAlertas alertas",
-                        caption = "Stock y FEFO",
-                        icon = if (hasCritical) Icons.Filled.Warning else if (totalAlertas > 0) Icons.Filled.HourglassBottom else Icons.Filled.CheckCircle,
-                        iconColor = if (hasCritical) StockEmpty else if (totalAlertas > 0) StockLow else StockGood,
-                        backgroundColor = if (hasCritical) StockEmptyBg else if (totalAlertas > 0) StockLowBg else StockGoodBg,
-                        modifier = Modifier.weight(1f),
-                        onClick = onNavigateToInventory
-                    )
+                if (canViewFinancialCosts) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        KpiCard(
+                            title = stringResource(R.string.home_kpi_products),
+                            value = totalProductos.toString(),
+                            caption = stringResource(R.string.home_kpi_active_catalog),
+                            icon = Icons.Filled.Inventory2,
+                            iconColor = MaterialTheme.colorScheme.primary,
+                            backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToInventory
+                        )
+                        KpiCard(
+                            title = stringResource(R.string.home_kpi_total_stock),
+                            value = stringResource(R.string.home_kpi_stock_units, totalStock),
+                            caption = stringResource(R.string.home_kpi_inventory),
+                            icon = Icons.Filled.Layers,
+                            iconColor = TealSecondaryLight,
+                            backgroundColor = TealSecondaryContainerLight.copy(alpha = 0.6f),
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToLotes
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        KpiCard(
+                            title = stringResource(R.string.home_kpi_investment),
+                            value = formatMoney(valorInventario, currency),
+                            caption = stringResource(R.string.home_kpi_total_valuation),
+                            icon = Icons.Filled.Paid,
+                            iconColor = AmberTertiaryLight,
+                            backgroundColor = AmberTertiaryContainerLight.copy(alpha = 0.6f),
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToLotes
+                        )
+                        KpiCard(
+                            title = stringResource(R.string.home_kpi_attention),
+                            value = stringResource(R.string.home_kpi_alerts_count, totalAlertas),
+                            caption = stringResource(R.string.home_kpi_stock_fefo),
+                            icon = if (hasCritical) Icons.Filled.Warning else if (totalAlertas > 0) Icons.Filled.HourglassBottom else Icons.Filled.CheckCircle,
+                            iconColor = if (hasCritical) StockEmpty else if (totalAlertas > 0) StockLow else StockGood,
+                            backgroundColor = if (hasCritical) StockEmptyBg else if (totalAlertas > 0) StockLowBg else StockGoodBg,
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToInventory
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        KpiCard(
+                            title = stringResource(R.string.home_kpi_products),
+                            value = totalProductos.toString(),
+                            caption = stringResource(R.string.home_kpi_catalog_short),
+                            icon = Icons.Filled.Inventory2,
+                            iconColor = MaterialTheme.colorScheme.primary,
+                            backgroundColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToInventory
+                        )
+                        KpiCard(
+                            title = stringResource(R.string.home_kpi_total_stock),
+                            value = "$totalStock",
+                            caption = stringResource(R.string.home_kpi_units),
+                            icon = Icons.Filled.Layers,
+                            iconColor = TealSecondaryLight,
+                            backgroundColor = TealSecondaryContainerLight.copy(alpha = 0.6f),
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToLotes
+                        )
+                        KpiCard(
+                            title = stringResource(R.string.home_kpi_attention),
+                            value = "$totalAlertas",
+                            caption = stringResource(R.string.home_kpi_alerts_short),
+                            icon = if (hasCritical) Icons.Filled.Warning else if (totalAlertas > 0) Icons.Filled.HourglassBottom else Icons.Filled.CheckCircle,
+                            iconColor = if (hasCritical) StockEmpty else if (totalAlertas > 0) StockLow else StockGood,
+                            backgroundColor = if (hasCritical) StockEmptyBg else if (totalAlertas > 0) StockLowBg else StockGoodBg,
+                            modifier = Modifier.weight(1f),
+                            onClick = onNavigateToInventory
+                        )
+                    }
                 }
             }
 
-            // 2. Accesos Rápidos
+            // 3. Accesos Complementarios (sin repetir destinos de la barra inferior / UI-06)
             item {
                 Text(
-                    text = "Acciones Rápidas",
+                    text = stringResource(R.string.home_complementary_actions),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
@@ -204,32 +347,32 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     QuickActionButton(
-                        icon = Icons.Filled.ShoppingCartCheckout,
-                        label = "Vender / POS",
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        onClick = onNavigateToSales
+                        icon = Icons.Filled.BarChart,
+                        label = stringResource(R.string.home_action_reports),
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = onNavigateToStatistics
                     )
                     QuickActionButton(
-                        icon = Icons.Filled.AddBox,
-                        label = "Nuevo Producto",
+                        icon = Icons.AutoMirrored.Filled.ReceiptLong,
+                        label = stringResource(R.string.home_action_expenses),
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = onNavigateToAddProduct
+                        onClick = onNavigateToExpenses
                     )
                     QuickActionButton(
-                        icon = Icons.Filled.MoveToInbox,
-                        label = "Entrada Lote",
+                        icon = Icons.Filled.QrCodeScanner,
+                        label = stringResource(R.string.home_action_scan),
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
                         contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                        onClick = onNavigateToAddLote
+                        onClick = onNavigateToScanner
                     )
                     QuickActionButton(
-                        icon = Icons.Filled.BarChart,
-                        label = "Estadísticas",
+                        icon = Icons.Filled.Groups,
+                        label = stringResource(R.string.home_action_team),
                         containerColor = MaterialTheme.colorScheme.surfaceVariant,
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        onClick = onNavigateToStatistics
+                        onClick = onNavigateToTeamBusiness
                     )
                 }
             }
@@ -253,7 +396,7 @@ fun HomeScreen(
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = "Atención Requerida (Stock & Caducidad)",
+                                    text = stringResource(R.string.home_attention_required),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = if (hasCritical) StockEmpty else StockLow
@@ -262,7 +405,7 @@ fun HomeScreen(
                             Spacer(modifier = Modifier.height(10.dp))
                             if (productosAgotados.isNotEmpty()) {
                                 Text(
-                                    text = "🔴 ${productosAgotados.size} productos agotados (0 unidades)",
+                                    text = stringResource(R.string.home_out_of_stock_count, productosAgotados.size),
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold
                                 )
@@ -270,7 +413,7 @@ fun HomeScreen(
                             }
                             if (productosBajoStock.isNotEmpty()) {
                                 Text(
-                                    text = "🟠 ${productosBajoStock.size} productos con stock bajo (≤ 5 unidades)",
+                                    text = stringResource(R.string.home_low_stock_count, productosBajoStock.size),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = StockLow
                                 )
@@ -278,7 +421,7 @@ fun HomeScreen(
                             }
                             if (lotesPorVencer.isNotEmpty()) {
                                 Text(
-                                    text = "⏳ ${lotesPorVencer.size} lotes próximos a vencer o vencidos",
+                                    text = stringResource(R.string.home_expiring_lotes_count, lotesPorVencer.size),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = AmberTertiaryLight,
                                     fontWeight = FontWeight.Medium
@@ -294,7 +437,7 @@ fun HomeScreen(
                                         onClick = onNavigateToLotes,
                                         shape = RoundedCornerShape(8.dp)
                                     ) {
-                                        Text("Ver Lotes")
+                                        Text(stringResource(R.string.home_view_lotes))
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                 }
@@ -302,7 +445,7 @@ fun HomeScreen(
                                     onClick = onNavigateToInventory,
                                     shape = RoundedCornerShape(8.dp)
                                 ) {
-                                    Text("Revisar Catálogo")
+                                    Text(stringResource(R.string.home_review_catalog))
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
                                 }
@@ -320,12 +463,12 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Últimos Lotes Abastecidos",
+                        text = stringResource(R.string.home_recent_lotes),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     TextButton(onClick = onNavigateToLotes) {
-                        Text("Ver todos")
+                        Text(stringResource(R.string.home_view_all))
                     }
                 }
             }
@@ -343,7 +486,7 @@ fun HomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "Aún no hay lotes registrados.\nUsa 'Entrada Lote' para iniciar el abastecimiento.",
+                                text = stringResource(R.string.home_no_lotes_msg),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
@@ -391,23 +534,25 @@ fun HomeScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "Ingreso: $fecha",
+                                    text = stringResource(R.string.home_lote_entry_date, fecha),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "${item.lote.cantidad_actual} uds",
+                                    text = stringResource(R.string.uds_format, item.lote.cantidad_actual),
                                     style = MaterialTheme.typography.labelLarge,
                                     color = if (item.lote.cantidad_actual > 0) StockGood else StockEmpty,
                                     fontWeight = FontWeight.Bold
                                 )
-                                Text(
-                                    text = "${formatMoney(item.lote.costo_unitario, currency)}/u",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                if (canViewFinancialCosts) {
+                                    Text(
+                                        text = stringResource(R.string.unit_cost_suffix, formatMoney(item.lote.costo_unitario, currency)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }

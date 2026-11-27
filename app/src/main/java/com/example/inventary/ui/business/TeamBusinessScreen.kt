@@ -25,12 +25,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
+import com.example.inventary.R
 import com.example.inventary.data.dao.MonedaDao
 import com.example.inventary.data.entity.Moneda
 import com.example.inventary.data.repository.MiembroDetalleRemote
@@ -91,10 +93,10 @@ fun TeamBusinessScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Equipo y Negocio", fontWeight = FontWeight.Bold) },
+                title = { Text(stringResource(R.string.nav_team), fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Regresar")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back_cd))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -151,7 +153,7 @@ fun TeamBusinessScreen(
                                 Spacer(Modifier.width(14.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = activeNombre ?: "Negocio Activo",
+                                        text = activeNombre ?: stringResource(R.string.team_active_business_default),
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -175,7 +177,7 @@ fun TeamBusinessScreen(
                                 ) {
                                     Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Gestionar Negocio (Nombre y Logo)")
+                                    Text(stringResource(R.string.team_manage_business_btn))
                                 }
                             }
                         }
@@ -185,14 +187,14 @@ fun TeamBusinessScreen(
                 // 2. Moneda del Negocio
                 item {
                     Text(
-                        text = "Moneda del Negocio",
+                        text = stringResource(R.string.team_currency_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = if (canManageInvite) "Define el símbolo y formato monetario para las ventas e inventario del negocio."
-                        else "Moneda configurada para este negocio (solo administradores pueden modificarla).",
+                        text = if (canManageInvite) stringResource(R.string.team_currency_desc_admin)
+                        else stringResource(R.string.team_currency_desc_member),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -232,7 +234,7 @@ fun TeamBusinessScreen(
                                 Spacer(Modifier.width(14.dp))
                                 Column {
                                     Text(
-                                        text = currentMoneda?.nombre ?: "Moneda del Negocio",
+                                        text = currentMoneda?.nombre ?: stringResource(R.string.team_currency_fallback_name),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -246,7 +248,7 @@ fun TeamBusinessScreen(
                             if (canManageInvite) {
                                 Icon(
                                     Icons.Filled.ChevronRight,
-                                    contentDescription = "Cambiar Moneda",
+                                    contentDescription = stringResource(R.string.team_currency_change_cd),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -257,7 +259,7 @@ fun TeamBusinessScreen(
                 // 3. Bloque de Invitación
                 item {
                     Text(
-                        text = "Código de Invitación",
+                        text = stringResource(R.string.team_invite_code_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -268,7 +270,7 @@ fun TeamBusinessScreen(
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
-                                text = "Comparte este código para que otros integrantes se unan al equipo:",
+                                text = stringResource(R.string.team_invite_code_desc),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -297,22 +299,22 @@ fun TeamBusinessScreen(
                                     onClick = {
                                         val code = activeCodigo ?: ""
                                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText("Código de Invitación", code))
-                                        Toast.makeText(context, "Código copiado: $code", Toast.LENGTH_SHORT).show()
+                                        clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.team_invite_code_title), code))
+                                        Toast.makeText(context, context.getString(R.string.drawer_code_copied, code), Toast.LENGTH_SHORT).show()
                                     }
                                 ) {
-                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar Código")
+                                    Icon(Icons.Filled.ContentCopy, contentDescription = stringResource(R.string.drawer_copy_code_cd))
                                 }
                                 if (canManageInvite) {
                                     Spacer(Modifier.width(6.dp))
                                     FilledTonalIconButton(
                                         onClick = {
                                             businessViewModel.regenerarCodigoInvitacion { nuevo ->
-                                                Toast.makeText(context, "Nuevo código: $nuevo", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, context.getString(R.string.team_new_code_toast, nuevo), Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     ) {
-                                        Icon(Icons.Filled.Refresh, contentDescription = "Regenerar Código")
+                                        Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.team_regen_code_cd))
                                     }
                                 }
                             }
@@ -328,12 +330,12 @@ fun TeamBusinessScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "Integrantes del Equipo (${miembros.size})",
+                            text = stringResource(R.string.team_members_header, miembros.size),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         IconButton(onClick = { businessViewModel.cargarMiembros() }) {
-                            Icon(Icons.Filled.Sync, contentDescription = "Actualizar miembros")
+                            Icon(Icons.Filled.Sync, contentDescription = stringResource(R.string.team_refresh_members_cd))
                         }
                     }
                 }
@@ -347,7 +349,7 @@ fun TeamBusinessScreen(
                 } else if (miembros.isEmpty()) {
                     item {
                         Text(
-                            text = "No se encontraron integrantes adicionales.",
+                            text = stringResource(R.string.team_no_members),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -398,7 +400,7 @@ fun TeamBusinessScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = miembro.perfil?.nombre_usuario ?: "Usuario",
+                                        text = miembro.perfil?.nombre_usuario ?: stringResource(R.string.default_user),
                                         style = MaterialTheme.typography.bodyMedium,
                                         fontWeight = FontWeight.Bold
                                     )
@@ -414,10 +416,10 @@ fun TeamBusinessScreen(
                                 ) {
                                     Text(
                                         text = when (miembro.rol.uppercase()) {
-                                            "PROPIETARIO" -> "Propietario"
-                                            "ADMIN" -> "Administrador"
-                                            "VENDEDOR" -> "Vendedor"
-                                            "VISITANTE" -> "Visitante"
+                                            "PROPIETARIO" -> stringResource(R.string.team_role_owner)
+                                            "ADMIN" -> stringResource(R.string.team_role_admin)
+                                            "VENDEDOR" -> stringResource(R.string.team_role_seller)
+                                            "VISITANTE" -> stringResource(R.string.team_role_visitor)
                                             else -> miembro.rol
                                         },
                                         style = MaterialTheme.typography.labelSmall,
@@ -432,7 +434,7 @@ fun TeamBusinessScreen(
                                         onClick = { memberToRemove = miembro },
                                         modifier = Modifier.size(32.dp)
                                     ) {
-                                        Icon(Icons.Filled.PersonRemove, contentDescription = "Retirar", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Filled.PersonRemove, contentDescription = stringResource(R.string.team_remove_member_cd), tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -456,13 +458,13 @@ fun TeamBusinessScreen(
             onCambiarRol = { m, newRole ->
                 businessViewModel.cambiarRolMiembro(m, newRole) {
                     selectedMemberForDetail = null
-                    scope.launch { snackbarHostState.showSnackbar("Rol actualizado a $newRole") }
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.team_role_updated_msg, newRole)) }
                 }
             },
             onTransferirPropiedad = { m ->
                 businessViewModel.transferirPropiedad(m) {
                     selectedMemberForDetail = null
-                    scope.launch { snackbarHostState.showSnackbar("Propiedad transferida") }
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.team_ownership_transferred_msg)) }
                 }
             },
             onDismissRequest = { selectedMemberForDetail = null }
@@ -489,12 +491,9 @@ fun TeamBusinessScreen(
         AlertDialog(
             onDismissRequest = { pendingCurrencyChange = null },
             icon = { Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text("¿Cambiar moneda del negocio?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.team_currency_confirm_title), fontWeight = FontWeight.Bold) },
             text = {
-                Text(
-                    "Esta acción cambiará la moneda a ${targetMoneda.nombre} (${targetMoneda.simbolo}) para todos los miembros del negocio activo.\n\n" +
-                    "Nota: Los montos y precios existentes no se convertirán automáticamente; conservarán sus valores numéricos bajo la nueva moneda."
-                )
+                Text(stringResource(R.string.team_currency_confirm_msg, targetMoneda.nombre, targetMoneda.simbolo))
             },
             confirmButton = {
                 Button(
@@ -512,18 +511,18 @@ fun TeamBusinessScreen(
                                     syncRepository.pushPendingChanges(negId)
                                 }
                                 snackbarHostState.showSnackbar(
-                                    "Moneda actualizada a ${toApply.nombre} (${toApply.simbolo})"
+                                    context.getString(R.string.team_currency_updated_msg, toApply.nombre, toApply.simbolo)
                                 )
                             }
                         }
                     }
                 ) {
-                    Text("Cambiar moneda")
+                    Text(stringResource(R.string.team_currency_confirm_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingCurrencyChange = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -574,7 +573,7 @@ fun TeamBusinessScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp)
             ) {
                 Text(
-                    text = "Seleccionar Moneda del Negocio",
+                    text = stringResource(R.string.team_select_currency_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -583,12 +582,12 @@ fun TeamBusinessScreen(
                 OutlinedTextField(
                     value = currencySearchQuery,
                     onValueChange = { currencySearchQuery = it },
-                    placeholder = { Text("Buscar por país o código ISO...") },
+                    placeholder = { Text(stringResource(R.string.team_select_currency_search)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (currencySearchQuery.isNotBlank()) {
                             IconButton(onClick = { currencySearchQuery = "" }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "Limpiar")
+                                Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.clear))
                             }
                         }
                     },
@@ -657,7 +656,7 @@ fun TeamBusinessScreen(
                                 if (isSelected) {
                                     Icon(
                                         Icons.Filled.Check,
-                                        contentDescription = "Moneda actual",
+                                        contentDescription = stringResource(R.string.currency_selected_cd),
                                         tint = MaterialTheme.colorScheme.primary
                                     )
                                 }
@@ -671,28 +670,28 @@ fun TeamBusinessScreen(
 
     // Diálogo confirmación retirar miembro
     memberToRemove?.let { miembro ->
-        val name = miembro.perfil?.nombre_usuario ?: miembro.perfil?.correo ?: "este usuario"
+        val name = miembro.perfil?.nombre_usuario ?: miembro.perfil?.correo ?: stringResource(R.string.default_user)
         AlertDialog(
             onDismissRequest = { memberToRemove = null },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("¿Retirar a $name?", fontWeight = FontWeight.Bold) },
-            text = { Text("El integrante perderá inmediatamente el acceso a este negocio.") },
+            title = { Text(stringResource(R.string.team_remove_member_title, name), fontWeight = FontWeight.Bold) },
+            text = { Text(stringResource(R.string.team_remove_member_msg)) },
             confirmButton = {
                 Button(
                     onClick = {
                         businessViewModel.eliminarMiembro(miembro) {
                             memberToRemove = null
-                            scope.launch { snackbarHostState.showSnackbar("Integrante retirado") }
+                            scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.team_member_removed_msg)) }
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Retirar")
+                    Text(stringResource(R.string.team_remove_member_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { memberToRemove = null }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -728,7 +727,7 @@ fun ManageBusinessModal(
                         pendingLogoPreviewUri = uri
                     } else {
                         ImageUploadHelper.clearCropCache(context)
-                        Toast.makeText(context, "Error procesando el logo", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, context.getString(R.string.team_logo_process_error), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -736,7 +735,7 @@ fun ManageBusinessModal(
             ImageUploadHelper.clearCropCache(context)
             val isCancelled = result.error?.message?.contains("cancelled", ignoreCase = true) == true
             if (result.error != null && !isCancelled) {
-                Toast.makeText(context, "Error de recorte: ${result.error?.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, context.getString(R.string.crop_error_msg, result.error?.message ?: ""), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -747,14 +746,14 @@ fun ManageBusinessModal(
         if (uri != null) {
             val check = ImageUploadHelper.validateImageSize(context, uri)
             if (check.isFailure) {
-                Toast.makeText(context, check.exceptionOrNull()?.message ?: "Imagen supera 5 MB", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, check.exceptionOrNull()?.message ?: context.getString(R.string.team_image_limit_fallback), Toast.LENGTH_LONG).show()
                 return@rememberLauncherForActivityResult
             }
             val options = ImageUploadHelper.buildCropOptions(
                 context = context,
                 aspectRatioX = 1,
                 aspectRatioY = 1,
-                title = "Recortar Logo de Negocio"
+                title = context.getString(R.string.team_crop_logo_title)
             )
             cropLogoLauncher.launch(
                 CropImageContractOptions(
@@ -778,7 +777,7 @@ fun ManageBusinessModal(
                 onDismiss()
             }
         },
-        title = { Text("Gestionar Negocio", fontWeight = FontWeight.Bold) },
+        title = { Text(stringResource(R.string.team_manage_modal_title), fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (actionState is BusinessActionState.Error) {
@@ -799,7 +798,7 @@ fun ManageBusinessModal(
                 OutlinedTextField(
                     value = editNombre,
                     onValueChange = { editNombre = it },
-                    label = { Text("Nombre del Negocio *") },
+                    label = { Text(stringResource(R.string.business_name_label)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(10.dp)
@@ -814,7 +813,7 @@ fun ManageBusinessModal(
                         if (displayLogo != null) {
                             AsyncImage(
                                 model = displayLogo,
-                                contentDescription = "Logo actual",
+                                contentDescription = stringResource(R.string.team_manage_modal_title),
                                 modifier = Modifier
                                     .size(54.dp)
                                     .clip(RoundedCornerShape(12.dp)),
@@ -831,13 +830,13 @@ fun ManageBusinessModal(
                         ) {
                             Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null)
                             Spacer(Modifier.width(8.dp))
-                            Text(if (displayLogo != null) "Cambiar Logo" else "Subir Logo (1:1)")
+                            Text(if (displayLogo != null) stringResource(R.string.team_change_logo) else stringResource(R.string.team_upload_logo))
                         }
                     }
 
                     if (pendingLogoBytes != null) {
                         Text(
-                            text = "Vista previa — pulsa Guardar Cambios para aplicar",
+                            text = stringResource(R.string.team_logo_preview_hint),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -848,7 +847,7 @@ fun ManageBusinessModal(
 
                 // Zona de Peligro: Soft Delete
                 Text(
-                    text = "Zona de Peligro",
+                    text = stringResource(R.string.team_danger_zone),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.error
@@ -862,7 +861,7 @@ fun ManageBusinessModal(
                 ) {
                     Icon(Icons.Filled.DeleteForever, contentDescription = null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Eliminar Negocio", fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.team_delete_business_btn), fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -884,7 +883,7 @@ fun ManageBusinessModal(
                     )
                     Spacer(Modifier.width(8.dp))
                 }
-                Text("Guardar Cambios")
+                Text(stringResource(R.string.save_changes))
             }
         },
         dismissButton = {
@@ -897,7 +896,7 @@ fun ManageBusinessModal(
                 },
                 enabled = !isBusy
             ) {
-                Text("Cancelar")
+                Text(stringResource(R.string.cancel))
             }
         }
     )
@@ -911,13 +910,10 @@ fun ManageBusinessModal(
                 deleteInputConfirmText = ""
             },
             icon = { Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text("¿Eliminar negocio definitivamente?", fontWeight = FontWeight.Bold) },
+            title = { Text(stringResource(R.string.team_delete_confirm_title), fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        "Esta acción deshabilitará el negocio '$currentNombre' para todos los miembros y su código de invitación dejará de funcionar.\n\n" +
-                        "Para confirmar, escribe exactamente el nombre del negocio a continuación:"
-                    )
+                    Text(stringResource(R.string.team_delete_confirm_msg, currentNombre))
                     OutlinedTextField(
                         value = deleteInputConfirmText,
                         onValueChange = { deleteInputConfirmText = it },
@@ -940,7 +936,7 @@ fun ManageBusinessModal(
                     enabled = matchesName,
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                 ) {
-                    Text("Eliminar Negocio Definitivamente")
+                    Text(stringResource(R.string.team_delete_confirm_btn))
                 }
             },
             dismissButton = {
@@ -948,7 +944,7 @@ fun ManageBusinessModal(
                     showDeleteConfirmDialog = false
                     deleteInputConfirmText = ""
                 }) {
-                    Text("Cancelar")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
