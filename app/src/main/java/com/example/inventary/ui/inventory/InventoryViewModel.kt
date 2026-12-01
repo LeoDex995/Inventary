@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.inventary.R
+import com.example.inventary.data.entity.Gasto
 import com.example.inventary.data.entity.LoteConProducto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.Usuario
+import com.example.inventary.data.entity.Venta
 import com.example.inventary.data.repository.InventoryRepository
 import com.example.inventary.ui.util.ErrorMessageParser
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -18,9 +20,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Calendar
+
+data class DailyCashFlow(
+    val dayStartMillis: Long,
+    val flujoNeto: Double
+)
 
 enum class ProductStockFilter(@param:StringRes val labelRes: Int) {
     ALL(R.string.filter_all),
@@ -199,6 +208,59 @@ class InventoryViewModel(
     val gananciaHoy: StateFlow<Double> = ventasHoy
         .map { list -> list.sumOf { (it.total_venta - it.costo_total).coerceAtLeast(0.0) } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0.0)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val ventasDelNegocio: StateFlow<List<Venta>> = repository.activeNegocioId
+        .flatMapLatest { negocioId ->
+            if (negocioId == null) flowOf(emptyList())
+            else repository.getVentasPorNegocioFlow(negocioId)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val gastosDelNegocio: StateFlow<List<Gasto>> = repository.activeNegocioUid
+        .flatMapLatest { negocioUid ->
+            if (negocioUid.isNullOrBlank()) flowOf(emptyList())
+            else repository.getGastosPorNegocioFlow(negocioUid)
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * DASH-01: Flujo de caja neto diario (ingresos por ventas - gastos operativos)
+     * para los últimos 7 días con actividad registrada.
+     */
+    val ultimosDiasBalance: StateFlow<List<DailyCashFlow>> = combine(
+        ventasDelNegocio,
+        gastosDelNegocio
+    ) { ventas, gastos ->
+        val ventasPorDia = ventas
+            .groupBy { normalizeToStartOfDay(it.fecha_venta) }
+            .mapValues { (_, list) -> list.sumOf { it.total_venta } }
+        val gastosPorDia = gastos
+            .groupBy { normalizeToStartOfDay(it.fecha_gasto) }
+            .mapValues { (_, list) -> list.sumOf { it.monto } }
+
+        (ventasPorDia.keys + gastosPorDia.keys)
+            .sortedDescending()
+            .take(7)
+            .map { dayStart ->
+                DailyCashFlow(
+                    dayStartMillis = dayStart,
+                    flujoNeto = (ventasPorDia[dayStart] ?: 0.0) - (gastosPorDia[dayStart] ?: 0.0)
+                )
+            }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private fun normalizeToStartOfDay(timestampMs: Long): Long {
+        val cal = Calendar.getInstance().apply {
+            timeInMillis = timestampMs
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return cal.timeInMillis
+    }
 
     private val _operationError = MutableStateFlow<String?>(null)
     val operationError: StateFlow<String?> = _operationError.asStateFlow()

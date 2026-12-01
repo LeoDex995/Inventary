@@ -7,6 +7,7 @@ import com.example.inventary.data.dao.LoteDao
 import com.example.inventary.data.dao.MovimientoDao
 import com.example.inventary.data.dao.ProductoDao
 import com.example.inventary.data.dao.UsuarioDao
+import com.example.inventary.data.entity.Gasto
 import com.example.inventary.data.entity.Lote
 import com.example.inventary.data.entity.LoteConProducto
 import com.example.inventary.data.entity.Movimiento
@@ -14,6 +15,7 @@ import com.example.inventary.data.entity.Producto
 import com.example.inventary.data.entity.ProductoConStock
 import com.example.inventary.data.entity.TipoMovimiento
 import com.example.inventary.data.entity.Usuario
+import com.example.inventary.data.entity.Venta
 import com.example.inventary.data.remote.SupabaseModule
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
@@ -36,6 +38,7 @@ class InventoryRepository(
 ) {
     val loggedInUserId: Flow<Long?> = sessionManager.loggedInUserId
     val activeNegocioId: Flow<Long?> = sessionManager.activeNegocioId
+    val activeNegocioUid: Flow<String?> = sessionManager.activeNegocioUid
     val activeNegocioNombre: Flow<String?> = sessionManager.activeNegocioNombre
     val activeNegocioRol: Flow<String?> = sessionManager.activeNegocioRol
 
@@ -51,7 +54,7 @@ class InventoryRepository(
         return loteDao.getLotesConProductoFEFO(negocioId)
     }
 
-    fun getVentasDelDiaFlow(negocioId: Long): Flow<List<com.example.inventary.data.entity.Venta>> {
+    fun getVentasDelDiaFlow(negocioId: Long): Flow<List<Venta>> {
         val cal = java.util.Calendar.getInstance().apply {
             set(java.util.Calendar.HOUR_OF_DAY, 0)
             set(java.util.Calendar.MINUTE, 0)
@@ -62,6 +65,14 @@ class InventoryRepository(
         cal.add(java.util.Calendar.DAY_OF_MONTH, 1)
         val fin = cal.timeInMillis
         return database.ventaDao().getVentasDelDiaFlow(negocioId, inicio, fin)
+    }
+
+    fun getVentasPorNegocioFlow(negocioId: Long): Flow<List<Venta>> {
+        return database.ventaDao().getVentasPorNegocio(negocioId)
+    }
+
+    fun getGastosPorNegocioFlow(negocioUid: String): Flow<List<Gasto>> {
+        return database.gastoDao().getGastosPorNegocioFlow(negocioUid)
     }
 
     suspend fun addProducto(

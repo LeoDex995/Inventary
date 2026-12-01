@@ -3,6 +3,7 @@ package com.example.inventary
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -78,6 +79,18 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                overrideActivityTransition(
+                    OVERRIDE_TRANSITION_OPEN,
+                    android.R.anim.fade_in,
+                    android.R.anim.fade_out
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+            }
+        }
         enableEdgeToEdge()
 
         val database = InventaryDatabase.getDatabase(this)
@@ -146,20 +159,24 @@ class MainActivity : AppCompatActivity() {
         )
 
         setContent {
-            val themeMode by sessionManager.themeMode.collectAsState(initial = AppThemeMode.SYSTEM)
-            val isDark = when (themeMode) {
-                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
-                AppThemeMode.LIGHT -> false
-                AppThemeMode.DARK -> true
-            }
+            val themeModeState by sessionManager.themeMode.collectAsState(initial = null)
+            val themeMode = themeModeState
+            if (themeMode == null) {
+                Box(modifier = Modifier.fillMaxSize())
+            } else {
+                val isDark = when (themeMode) {
+                    AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+                    AppThemeMode.LIGHT -> false
+                    AppThemeMode.DARK -> true
+                }
 
-            val activeMonedaCodigo by sessionManager.activeNegocioMoneda.collectAsState(initial = "PEN")
-            val currentMoneda by database.monedaDao().getMonedaByCodigoFlow(activeMonedaCodigo).collectAsState(initial = null)
-            val currencyInfo = remember(currentMoneda) {
-                currentMoneda?.let { CurrencyInfo(it.codigo_iso, it.simbolo, it.decimales) } ?: CurrencyInfo()
-            }
+                val activeMonedaCodigo by sessionManager.activeNegocioMoneda.collectAsState(initial = "PEN")
+                val currentMoneda by database.monedaDao().getMonedaByCodigoFlow(activeMonedaCodigo).collectAsState(initial = null)
+                val currencyInfo = remember(currentMoneda) {
+                    currentMoneda?.let { CurrencyInfo(it.codigo_iso, it.simbolo, it.decimales) } ?: CurrencyInfo()
+                }
 
-            InventaryTheme(darkTheme = isDark) {
+                InventaryTheme(darkTheme = isDark) {
                 CompositionLocalProvider(LocalCurrency provides currencyInfo) {
                     val navController = rememberNavController()
                     val loggedInUserId by sessionManager.loggedInUserId.collectAsState(initial = -1L)
@@ -727,7 +744,16 @@ class MainActivity : AppCompatActivity() {
                                         onNavigateToExpenses = { navController.navigate("expenses") },
                                         onNavigateToTeamBusiness = { navController.navigate("team_business") },
                                         onNavigateToScanner = { navController.navigate("scanner/home") },
+                                        onNavigateToNotifications = { navController.navigate("notifications") },
                                         onNavigateToProductDetail = { id -> navController.navigate("product_detail/$id") }
+                                    )
+                                }
+                                composable("notifications") {
+                                    NotificationsScreen(
+                                        viewModel = sharedInventoryViewModel,
+                                        onNavigateBack = { navController.popBackStack() },
+                                        onNavigateToProductDetail = { id -> navController.navigate("product_detail/$id") },
+                                        onNavigateToLoteDetail = { id -> navController.navigate("lote_detail/$id") }
                                     )
                                 }
                                 composable("inventory") {
@@ -975,6 +1001,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+            }
+        }
     }
-}
 }

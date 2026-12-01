@@ -29,12 +29,12 @@
 
     <!-- Navegación -->
     <string name="nav_home">Inicio</string>
-    <string name="nav_home_drawer">Inicio / Dashboard</string>
+    <string name="nav_home_drawer">Inicio</string>
     <string name="nav_inventory">Productos</string>
     <string name="nav_lotes">Lotes</string>
     <string name="nav_lotes_drawer">Lotes y Existencias</string>
     <string name="nav_sales">Ventas</string>
-    <string name="nav_sales_drawer">Ventas / Salidas (POS)</string>
+    <string name="nav_sales_drawer">Ventas</string>
     <string name="nav_stats">Reportes de Ventas</string>
     <string name="nav_expenses">Gastos y Mermas</string>
     <string name="nav_team">Equipo y Negocio</string>
@@ -91,6 +91,7 @@
     <string name="language_es_sub">Interfaz en Español (predeterminado)</string>
     <string name="language_en">English</string>
     <string name="language_en_sub">English interface</string>
+    <string name="language_applying">Aplicando idioma...</string>
 
     <!-- Onboarding & Selector de Moneda -->
     <string name="workspace_title">Espacio de Trabajo</string>
@@ -148,12 +149,27 @@
     <string name="home_expiring_lotes_count">⏳ %1$d lotes próximos a vencer o vencidos</string>
     <string name="home_view_lotes">Ver Lotes</string>
     <string name="home_review_catalog">Revisar Catálogo</string>
+    <string name="home_recent_days">Últimos días</string>
+    <string name="home_no_daily_activity_msg">Aún no hay actividad diaria registrada.\nRegistra una venta o un gasto para ver tu balance neto.</string>
+    <string name="day_today">Hoy</string>
+    <string name="day_yesterday">Ayer</string>
     <string name="home_recent_lotes">Últimos Lotes Abastecidos</string>
-    <string name="home_view_all">Ver todos</string>
+    <string name="home_view_all">Ver todo</string>
     <string name="home_no_lotes_msg">Aún no hay lotes registrados.\nEntra a Lotes para iniciar el abastecimiento.</string>
     <string name="home_lote_entry_date">Ingreso: %1$s</string>
     <string name="unit_cost_suffix">%1$s/u</string>
     <string name="uds_format">%1$d uds</string>
+
+    <!-- Notificaciones / Alertas -->
+    <string name="notifications_title">Notificaciones</string>
+    <string name="notifications_subtitle">Alertas activas de stock y caducidad</string>
+    <string name="notifications_cd">Notificaciones</string>
+    <string name="notifications_empty_title">Todo al día — Sin alertas pendientes</string>
+    <string name="notifications_empty_desc">No hay productos agotados, con stock bajo ni lotes próximos a vencer.</string>
+    <string name="notifications_section_out_of_stock">Productos Agotados (%1$d)</string>
+    <string name="notifications_section_low_stock">Stock Bajo (%1$d)</string>
+    <string name="notifications_section_expiring_lotes">Lotes Próximos a Vencer (%1$d)</string>
+    <string name="notifications_lote_expires_today">Vence hoy</string>
 
     <!-- Catálogo / Productos -->
     <string name="filter_all">Todos</string>

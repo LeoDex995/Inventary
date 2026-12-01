@@ -29,12 +29,12 @@
 
     <!-- Navigation -->
     <string name="nav_home">Home</string>
-    <string name="nav_home_drawer">Home / Dashboard</string>
+    <string name="nav_home_drawer">Home</string>
     <string name="nav_inventory">Products</string>
     <string name="nav_lotes">Lots</string>
     <string name="nav_lotes_drawer">Lots &amp; Inventory</string>
     <string name="nav_sales">Sales</string>
-    <string name="nav_sales_drawer">Sales / Checkout (POS)</string>
+    <string name="nav_sales_drawer">Sales</string>
     <string name="nav_stats">Sales Reports</string>
     <string name="nav_expenses">Expenses &amp; Losses</string>
     <string name="nav_team">Team &amp; Business</string>
@@ -91,6 +91,7 @@
     <string name="language_es_sub">Spanish interface (default)</string>
     <string name="language_en">English</string>
     <string name="language_en_sub">English interface</string>
+    <string name="language_applying">Applying language...</string>
 
     <!-- Onboarding & Currency Picker -->
     <string name="workspace_title">Workspace</string>
@@ -148,12 +149,27 @@
     <string name="home_expiring_lotes_count">⏳ %1$d expiring soon or expired lots</string>
     <string name="home_view_lotes">View Lots</string>
     <string name="home_review_catalog">Review Catalog</string>
+    <string name="home_recent_days">Recent days</string>
+    <string name="home_no_daily_activity_msg">No daily activity recorded yet.\nRecord a sale or expense to see your net balance.</string>
+    <string name="day_today">Today</string>
+    <string name="day_yesterday">Yesterday</string>
     <string name="home_recent_lotes">Recently Stocked Lots</string>
     <string name="home_view_all">View all</string>
     <string name="home_no_lotes_msg">No lots recorded yet.\nGo to Lots to start stocking inventory.</string>
     <string name="home_lote_entry_date">Added: %1$s</string>
     <string name="unit_cost_suffix">%1$s/u</string>
     <string name="uds_format">%1$d units</string>
+
+    <!-- Notifications / Alerts -->
+    <string name="notifications_title">Notifications</string>
+    <string name="notifications_subtitle">Active stock and expiry alerts</string>
+    <string name="notifications_cd">Notifications</string>
+    <string name="notifications_empty_title">All caught up — No pending alerts</string>
+    <string name="notifications_empty_desc">There are no out-of-stock products, low-stock items, or expiring lots.</string>
+    <string name="notifications_section_out_of_stock">Out of Stock Products (%1$d)</string>
+    <string name="notifications_section_low_stock">Low Stock (%1$d)</string>
+    <string name="notifications_section_expiring_lotes">Expiring Soon Lots (%1$d)</string>
+    <string name="notifications_lote_expires_today">Expires today</string>
 
     <!-- Catalog / Products -->
     <string name="filter_all">All</string>
